@@ -1,0 +1,360 @@
+// Prisma-specific type utilities
+// These types help bridge between Prisma Client and our shared types
+
+import type {
+  Organization,
+  Resident,
+  Vehicle,
+  ParkingSpot,
+  ParkingSession,
+  Visitor,
+  AuditLog
+} from './models';
+
+// ==========================================
+// Prisma Include Types
+// ==========================================
+
+export interface PrismaIncludes {
+  organization?: boolean | {
+    include?: {
+      residents?: boolean;
+      parkingSpots?: boolean;
+      auditLogs?: boolean;
+    };
+  };
+
+  resident?: boolean | {
+    include?: {
+      organization?: boolean;
+      vehicles?: boolean;
+      visitors?: boolean;
+    };
+  };
+
+  vehicle?: boolean | {
+    include?: {
+      resident?: boolean;
+      parkingSessions?: boolean;
+    };
+  };
+
+  parkingSpot?: boolean | {
+    include?: {
+      organization?: boolean;
+      parkingSessions?: boolean;
+    };
+  };
+
+  parkingSession?: boolean | {
+    include?: {
+      vehicle?: boolean;
+      spot?: boolean;
+    };
+  };
+
+  visitor?: boolean | {
+    include?: {
+      resident?: boolean;
+    };
+  };
+}
+
+// ==========================================
+// Prisma Where Conditions
+// ==========================================
+
+export interface PrismaWhereConditions {
+  id?: string | { in?: string[]; notIn?: string[]; };
+  createdAt?: Date | { gte?: Date; lte?: Date; };
+  updatedAt?: Date | { gte?: Date; lte?: Date; };
+
+  // String fields
+  name?: string | { contains?: string; startsWith?: string; endsWith?: string; };
+  email?: string | { contains?: string; equals?: string; };
+
+  // Boolean fields
+  isActive?: boolean;
+  isOccupied?: boolean;
+  isAvailable?: boolean;
+
+  // Number fields
+  level?: number | { gte?: number; lte?: number; equals?: number; };
+
+  // Relation filters
+  organization?: {
+    id?: string;
+    subdomain?: string;
+    status?: string;
+  };
+
+  resident?: {
+    id?: string;
+    organizationId?: string;
+    role?: string;
+    isActive?: boolean;
+  };
+
+  // Complex filters
+  AND?: PrismaWhereConditions[];
+  OR?: PrismaWhereConditions[];
+  NOT?: PrismaWhereConditions;
+}
+
+// ==========================================
+// Prisma Order By
+// ==========================================
+
+export interface PrismaOrderBy {
+  id?: 'asc' | 'desc';
+  createdAt?: 'asc' | 'desc';
+  updatedAt?: 'asc' | 'desc';
+  name?: 'asc' | 'desc';
+  email?: 'asc' | 'desc';
+  spotNumber?: 'asc' | 'desc';
+  entryTime?: 'asc' | 'desc';
+  exitTime?: 'asc' | 'desc';
+  level?: 'asc' | 'desc';
+}
+
+// ==========================================
+// Prisma Select Types
+// ==========================================
+
+export interface PrismaSelect<T = any> {
+  [K in keyof T]?: boolean | PrismaSelect<T[K]>;
+}
+
+// ==========================================
+// Transaction Types
+// ==========================================
+
+export type PrismaTransaction = {
+  organization: {
+    create: (data: any) => Promise<Organization>;
+    update: (args: any) => Promise<Organization>;
+    delete: (args: any) => Promise<Organization>;
+    findMany: (args?: any) => Promise<Organization[]>;
+    findUnique: (args: any) => Promise<Organization | null>;
+  };
+  resident: {
+    create: (data: any) => Promise<Resident>;
+    update: (args: any) => Promise<Resident>;
+    delete: (args: any) => Promise<Resident>;
+    findMany: (args?: any) => Promise<Resident[]>;
+    findUnique: (args: any) => Promise<Resident | null>;
+  };
+  vehicle: {
+    create: (data: any) => Promise<Vehicle>;
+    update: (args: any) => Promise<Vehicle>;
+    delete: (args: any) => Promise<Vehicle>;
+    findMany: (args?: any) => Promise<Vehicle[]>;
+    findUnique: (args: any) => Promise<Vehicle | null>;
+  };
+  parkingSpot: {
+    create: (data: any) => Promise<ParkingSpot>;
+    update: (args: any) => Promise<ParkingSpot>;
+    delete: (args: any) => Promise<ParkingSpot>;
+    findMany: (args?: any) => Promise<ParkingSpot[]>;
+    findUnique: (args: any) => Promise<ParkingSpot | null>;
+  };
+  parkingSession: {
+    create: (data: any) => Promise<ParkingSession>;
+    update: (args: any) => Promise<ParkingSession>;
+    delete: (args: any) => Promise<ParkingSession>;
+    findMany: (args?: any) => Promise<ParkingSession[]>;
+    findUnique: (args: any) => Promise<ParkingSession | null>;
+  };
+  visitor: {
+    create: (data: any) => Promise<Visitor>;
+    update: (args: any) => Promise<Visitor>;
+    delete: (args: any) => Promise<Visitor>;
+    findMany: (args?: any) => Promise<Visitor[]>;
+    findUnique: (args: any) => Promise<Visitor | null>;
+  };
+  auditLog: {
+    create: (data: any) => Promise<AuditLog>;
+    update: (args: any) => Promise<AuditLog>;
+    delete: (args: any) => Promise<AuditLog>;
+    findMany: (args?: any) => Promise<AuditLog[]>;
+    findUnique: (args: any) => Promise<AuditLog | null>;
+  };
+};
+
+// ==========================================
+// Aggregate Types
+// ==========================================
+
+export interface AggregateResult<T = any> {
+  _count: number | { [K in keyof T]?: number };
+  _sum?: { [K in keyof T]?: number | null };
+  _avg?: { [K in keyof T]?: number | null };
+  _min?: { [K in keyof T]?: T[K] | null };
+  _max?: { [K in keyof T]?: T[K] | null };
+}
+
+export interface GroupByResult<T = any> extends AggregateResult<T> {
+  [key: string]: any; // Group by fields
+}
+
+// ==========================================
+// Utility Functions for Type Conversion
+// ==========================================
+
+/**
+ * Convert Prisma date strings to Date objects
+ */
+export function normalizeDates<T extends Record<string, any>>(obj: T): T {
+  const result = { ...obj };
+  const dateFields = ['createdAt', 'updatedAt', 'lastLoginAt', 'lastOccupied', 'entryTime', 'exitTime', 'expectedArrival', 'actualArrival', 'actualDeparture'];
+
+  for (const field of dateFields) {
+    if (field in result && typeof result[field] === 'string') {
+      (result as any)[field] = new Date(result[field]);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Strip sensitive fields from objects
+ */
+export function stripSensitiveFields<T extends Record<string, any>>(
+  obj: T,
+  fields: string[] = ['passwordHash', 'password']
+): Omit<T, typeof fields[number]> {
+  const result = { ...obj };
+  for (const field of fields) {
+    delete (result as any)[field];
+  }
+  return result;
+}
+
+/**
+ * Convert Prisma model to API response format
+ */
+export function toApiResponse<T>(
+  data: T | T[],
+  success: boolean = true,
+  message?: string
+): {
+  success: boolean;
+  data: T | T[];
+  message?: string;
+  timestamp: string;
+} {
+  return {
+    success,
+    data,
+    ...(message && { message }),
+    timestamp: new Date().toISOString()
+  };
+}
+
+/**
+ * Build Prisma where clause from filters
+ */
+export function buildWhereClause(filters: Record<string, any>): Record<string, any> {
+  const where: Record<string, any> = {};
+
+  for (const [key, value] of Object.entries(filters)) {
+    if (value === undefined || value === null || value === '') {
+      continue;
+    }
+
+    // Handle date range filters
+    if (key === 'dateFrom' || key === 'dateTo') {
+      const dateField = 'createdAt'; // Default date field
+      where[dateField] = where[dateField] || {};
+      if (key === 'dateFrom') {
+        where[dateField].gte = new Date(value);
+      } else {
+        where[dateField].lte = new Date(value);
+      }
+      continue;
+    }
+
+    // Handle search fields
+    if (key === 'search') {
+      where.OR = [
+        { name: { contains: value, mode: 'insensitive' } },
+        { email: { contains: value, mode: 'insensitive' } }
+      ];
+      continue;
+    }
+
+    // Handle array values (for IN queries)
+    if (Array.isArray(value)) {
+      where[key] = { in: value };
+      continue;
+    }
+
+    // Handle string contains
+    if (typeof value === 'string' && (key === 'name' || key === 'email' || key === 'plateNumber')) {
+      where[key] = { contains: value, mode: 'insensitive' };
+      continue;
+    }
+
+    // Default: exact match
+    where[key] = value;
+  }
+
+  return where;
+}
+
+/**
+ * Build Prisma orderBy clause
+ */
+export function buildOrderBy(
+  sortBy?: string,
+  sortOrder?: 'asc' | 'desc'
+): Record<string, 'asc' | 'desc'> | undefined {
+  if (!sortBy) {
+    return undefined;
+  }
+
+  return {
+    [sortBy]: sortOrder || 'asc'
+  };
+}
+
+/**
+ * Calculate pagination parameters
+ */
+export function getPaginationParams(page?: number, pageSize?: number) {
+  const currentPage = Math.max(1, page || 1);
+  const limit = Math.min(100, Math.max(1, pageSize || 20));
+  const skip = (currentPage - 1) * limit;
+
+  return {
+    skip,
+    take: limit,
+    page: currentPage,
+    pageSize: limit
+  };
+}
+
+/**
+ * Format pagination response
+ */
+export function formatPaginatedResponse<T>(
+  items: T[],
+  total: number,
+  page: number,
+  pageSize: number
+) {
+  const totalPages = Math.ceil(total / pageSize);
+
+  return {
+    items,
+    pagination: {
+      page,
+      pageSize,
+      total,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrevious: page > 1
+    }
+  };
+}

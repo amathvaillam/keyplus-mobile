@@ -1,0 +1,72 @@
+{
+  "expo": {
+    "name": "KeyPlus Mobile",
+    "slug": "keyplus-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "owner": "amathv01",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#3b82f6"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.keyplus.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Cette app a besoin d'accéder à la caméra pour scanner les QR codes.",
+        "NSLocationWhenInUseUsageDescription": "Cette app a besoin de votre localisation pour vous guider vers votre place de parking.",
+        "NSFaceIDUsageDescription": "Utilisez Face ID pour vous connecter rapidement et en toute sécurité."
+      }
+    },
+    "android": {
+      "package": "com.keyplus.mobile",
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ],
+      "compileSdkVersion": 34,
+      "targetSdkVersion": 34,
+      "buildToolsVersion": "34.0.0"
+    },
+    "web": {},
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#3b82f6"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Autoriser l'accès à la caméra pour scanner les QR codes"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Autoriser l'accès à la localisation pour la navigation vers votre place"
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "extra": {
+      "apiUrl": "http://localhost:3001",
+      "socketUrl": "http://localhost:3001",
+      "eas": {
+        "projectId": "f1952998-e9ed-4347-bb0b-eb7455522bf1"
+      }
+    },
+    "updates": {
+      "enabled": false
+    }
+  }
+}
