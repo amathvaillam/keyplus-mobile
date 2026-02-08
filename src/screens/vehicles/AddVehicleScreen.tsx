@@ -4,17 +4,18 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  Alert,
   TouchableOpacity,
   SafeAreaView,
   ActivityIndicator,
+  Switch,
 } from 'react-native';
+import { showAlert } from '@/utils/alert';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { Button, Input, Card } from '@/components/common';
 import { colors, typography, spacing } from '@/theme';
-import { useVehicles } from '@/hooks';
+import { useVehicles, useTranslation } from '@/hooks';
 import { VehicleType, CreateVehicleRequest } from '@/types/vehicle.types';
 
 const VEHICLE_TYPES = [
@@ -28,6 +29,7 @@ const VEHICLE_TYPES = [
 export const AddVehicleScreen = () => {
   const navigation = useNavigation();
   const { createVehicleAsync, isCreating } = useVehicles();
+  const { t } = useTranslation();
 
   const [formData, setFormData] = useState<CreateVehicleRequest>({
     make: '',
@@ -39,6 +41,7 @@ export const AddVehicleScreen = () => {
     isPrimary: false,
   });
 
+  const [isTemporary, setIsTemporary] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const validateForm = (): boolean => {
@@ -71,10 +74,10 @@ export const AddVehicleScreen = () => {
 
   const handleSubmit = async () => {
     if (!validateForm()) {
-      Alert.alert(
-        '❌ Error de validation',
-        'Please correct the errors in the form before continuing.',
-        [{ text: 'OK' }]
+      showAlert(
+        t('vehicles.validationError'),
+        t('vehicles.correctErrors'),
+        [{ text: t('common.ok') }]
       );
       return;
     }
@@ -83,24 +86,24 @@ export const AddVehicleScreen = () => {
       await createVehicleAsync(formData);
 
       // Success - Afficher message et retourner
-      Alert.alert(
-        '✅ Véhicule ajouté',
-        `${formData.make} ${formData.model} a été enregistré avec succès !`,
+      showAlert(
+        t('vehicles.addSuccess'),
+        t('vehicles.addSuccessMessage', { vehicle: `${formData.make} ${formData.model}` }),
         [
           {
-            text: 'OK',
+            text: t('common.ok'),
             onPress: () => navigation.goBack(),
           },
         ]
       );
     } catch (error: any) {
       // Error - Afficher message détaillé
-      const errorMessage = error?.message || error?.error || 'An error occurred lors de l\'ajout du véhicule';
+      const errorMessage = error?.message || error?.error || t('vehicles.addError');
 
-      Alert.alert(
-        '❌ Error',
+      showAlert(
+        t('common.error'),
         errorMessage,
-        [{ text: 'OK' }]
+        [{ text: t('common.ok') }]
       );
     }
   };
@@ -121,7 +124,7 @@ export const AddVehicleScreen = () => {
           colors={[colors.primary[600], colors.primary[500], colors.primary[400]]}
           style={styles.gradientHeader}
           start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+          end={{ x: 0, y: 1 }}
         >
           <View style={styles.headerContent}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -230,6 +233,23 @@ export const AddVehicleScreen = () => {
                   </Text>
                 </TouchableOpacity>
               ))}
+            </View>
+          </Card>
+
+          {/* Temporary Vehicle Toggle */}
+          <Card style={styles.card}>
+            <View style={styles.temporaryRow}>
+              <View style={styles.temporaryInfo}>
+                <Text style={styles.sectionTitle}>{t('vehicles.temporaryVehicle')}</Text>
+                <Text style={styles.temporaryDesc}>{t('vehicles.temporaryVehicleDesc')}</Text>
+              </View>
+              <Switch
+                value={isTemporary}
+                onValueChange={setIsTemporary}
+                trackColor={{ false: colors.neutral[300], true: colors.primary[400] }}
+                thumbColor={isTemporary ? colors.primary[600] : colors.neutral[100]}
+                disabled={isCreating}
+              />
             </View>
           </Card>
 
@@ -362,6 +382,20 @@ const styles = StyleSheet.create({
   typeButtonTextActive: {
     color: colors.primary[700],
     fontWeight: typography.fontWeight.bold,
+  },
+  temporaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  temporaryInfo: {
+    flex: 1,
+    marginRight: spacing.md,
+  },
+  temporaryDesc: {
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[500],
+    marginTop: 2,
   },
   infoBox: {
     flexDirection: 'row',

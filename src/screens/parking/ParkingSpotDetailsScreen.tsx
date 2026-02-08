@@ -9,13 +9,15 @@ import {
   Animated,
   Dimensions,
   SafeAreaView,
-  Alert,
 } from 'react-native';
+import { USE_NATIVE_DRIVER } from '@/utils/animation';
+import { showAlert } from '@/utils/alert';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import QRCode from 'react-native-qrcode-svg';
 import { colors, typography, spacing } from '@/theme';
+import { useTranslation } from '@/hooks';
 import { useParkingSpot, useParking } from '@/hooks/useParking';
 import { useVehicles } from '@/hooks/useVehicles';
 import { ParkingSpotType, ParkingSpotStatus } from '@/types/parking.types';
@@ -72,6 +74,8 @@ export const ParkingSpotDetailsScreen = () => {
   // Get user's vehicles
   const { primaryVehicle, isLoading: isLoadingVehicles } = useVehicles();
 
+  const { t } = useTranslation();
+
   // Futuristic animations
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const glowAnim = useRef(new Animated.Value(0)).current;
@@ -85,12 +89,12 @@ export const ParkingSpotDetailsScreen = () => {
         Animated.timing(pulseAnim, {
           toValue: 1.05,
           duration: 2000,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(pulseAnim, {
           toValue: 1,
           duration: 2000,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     ).start();
@@ -101,12 +105,12 @@ export const ParkingSpotDetailsScreen = () => {
         Animated.timing(glowAnim, {
           toValue: 1,
           duration: 2000,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(glowAnim, {
           toValue: 0,
           duration: 2000,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     ).start();
@@ -116,7 +120,7 @@ export const ParkingSpotDetailsScreen = () => {
       Animated.timing(rotateAnim, {
         toValue: 1,
         duration: 20000,
-        useNativeDriver: true,
+        useNativeDriver: USE_NATIVE_DRIVER,
       })
     ).start();
 
@@ -125,7 +129,7 @@ export const ParkingSpotDetailsScreen = () => {
       Animated.timing(scanLineAnim, {
         toValue: 1,
         duration: 3000,
-        useNativeDriver: true,
+        useNativeDriver: USE_NATIVE_DRIVER,
       })
     ).start();
   }, []);
@@ -163,17 +167,15 @@ export const ParkingSpotDetailsScreen = () => {
 
     // Check if user has a primary vehicle
     if (!primaryVehicle?.id) {
-      Alert.alert(
-        'Véhicule requis',
-        'Vous devez enregistrer un véhicule pour démarrer une session de parking. Voulez-vous en ajouter un maintenant ?',
+      showAlert(
+        t('parking.vehicleRequired'),
+        t('parking.vehicleRequiredMessage'),
         [
-          { text: 'Plus tard', style: 'cancel' },
+          { text: t('common.cancel'), style: 'cancel' },
           {
-            text: 'Ajouter un véhicule',
+            text: t('vehicles.addVehicleTitle'),
             onPress: () => {
-              // Navigate to add vehicle screen
-              // navigation.navigate('AddVehicle');
-              Alert.alert('Info', 'La fonctionnalité d\'ajout de véhicule sera disponible prochainement.');
+              showAlert(t('common.info'), t('parking.addVehicleComingSoon'));
             },
           },
         ]
@@ -181,13 +183,13 @@ export const ParkingSpotDetailsScreen = () => {
       return;
     }
 
-    Alert.alert(
-      'Démarrer une session',
-      `Confirmez-vous vouloir démarrer une session de parking avec votre ${primaryVehicle.make} ${primaryVehicle.model} (${primaryVehicle.plateNumber}) ?`,
+    showAlert(
+      t('parking.startSession'),
+      t('parking.startSessionConfirm', { vehicle: `${primaryVehicle.make} ${primaryVehicle.model} (${primaryVehicle.plateNumber})` }),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Démarrer',
+          text: t('common.confirm'),
           onPress: async () => {
             try {
               setIsStarting(true);
@@ -195,9 +197,9 @@ export const ParkingSpotDetailsScreen = () => {
                 parkingSpotId: spot.id,
                 vehicleId: primaryVehicle.id
               });
-              Alert.alert('Succès', 'Session de parking démarrée !');
+              showAlert(t('common.success'), t('parking.startSessionSuccess'));
             } catch (error: any) {
-              Alert.alert('Erreur', error.message || 'Impossible de démarrer la session');
+              showAlert(t('common.error'), error.message || t('parking.startSessionError'));
             } finally {
               setIsStarting(false);
             }
@@ -210,21 +212,21 @@ export const ParkingSpotDetailsScreen = () => {
   const handleEndSession = async () => {
     if (!activeSession?.id) return;
 
-    Alert.alert(
-      'Terminer la session',
-      'Confirmez-vous vouloir terminer votre session de parking ?',
+    showAlert(
+      t('parking.endSession'),
+      t('parking.endSessionConfirm'),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Terminer',
+          text: t('common.confirm'),
           style: 'destructive',
           onPress: async () => {
             try {
               setIsEnding(true);
               await endSession(activeSession.id);
-              Alert.alert('Succès', 'Session de parking terminée !');
+              showAlert(t('common.success'), t('parking.endSessionSuccess'));
             } catch (error: any) {
-              Alert.alert('Erreur', error.message || 'Impossible de terminer la session');
+              showAlert(t('common.error'), error.message || t('parking.endSessionError'));
             } finally {
               setIsEnding(false);
             }
@@ -339,7 +341,7 @@ export const ParkingSpotDetailsScreen = () => {
           colors={['#0A0E27', '#1A1B3D', '#0F1629']}
           style={styles.spatialHeader}
           start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+          end={{ x: 0, y: 1 }}
         >
           {/* Grid overlay */}
           <View style={styles.headerGrid}>

@@ -1,30 +1,32 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   SafeAreaView,
-  Modal,
-  Pressable,
 } from 'react-native';
+import { showAlert } from '@/utils/alert';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { Card } from '@/components/common';
 import { colors, typography, spacing } from '@/theme';
 import { useAuth, useTranslation } from '@/hooks';
 
 export const ProfileScreen = () => {
   const navigation = useNavigation();
   const { user, logout } = useAuth();
-  const { t, currentLanguage, changeLanguage, availableLanguages } = useTranslation();
-  const [showLanguageModal, setShowLanguageModal] = useState(false);
+  const { t } = useTranslation();
+
+  const firstName = user?.firstName || user?.name || t('profile.user');
+  const lastName = user?.lastName || '';
+  const fullName = lastName ? `${firstName} ${lastName}` : firstName;
+  const unitInfo = user?.unitNumber ? `${user.unitNumber} - Parkview Apartments` : '';
+  const initials = `${firstName.charAt(0)}${lastName.charAt(0) || ''}`.toUpperCase();
 
   const handleLogout = () => {
-    Alert.alert(
+    showAlert(
       t('profile.logout'),
       t('profile.logoutConfirm'),
       [
@@ -32,9 +34,7 @@ export const ProfileScreen = () => {
         {
           text: t('profile.logout'),
           style: 'destructive',
-          onPress: () => {
-            logout();
-          },
+          onPress: () => logout(),
         },
       ]
     );
@@ -42,74 +42,107 @@ export const ProfileScreen = () => {
 
   const menuItems = [
     {
-      icon: 'person-outline',
-      title: t('profile.personalInfo'),
-      subtitle: t('profile.personalInfoDesc'),
+      icon: 'person-outline' as const,
+      title: t('profile.myInformation'),
       onPress: () => navigation.navigate('PersonalInfo' as never),
     },
     {
-      icon: 'home-outline',
-      title: t('profile.myUnit'),
-      subtitle: user?.unitNumber ? `${t('profile.unit')} ${user.unitNumber}` : 'Non assignée',
+      icon: 'home-outline' as const,
+      title: t('profile.myUnitMembers'),
       onPress: () => navigation.navigate('UnitInfo' as never),
     },
     {
-      icon: 'notifications-outline',
-      title: t('profile.notifications'),
-      subtitle: t('profile.notificationsDesc'),
+      icon: 'car-outline' as const,
+      title: t('profile.myVehicles'),
+      onPress: () => navigation.navigate('VehiclesList' as never),
+    },
+    {
+      icon: 'document-text-outline' as const,
+      title: t('profile.myDocuments'),
+      onPress: () => navigation.navigate('Documents' as never),
+    },
+    {
+      icon: 'receipt-outline' as const,
+      title: t('profile.invoicesBilling'),
+      onPress: () => navigation.navigate('Invoices' as never),
+    },
+    {
+      icon: 'settings-outline' as const,
+      title: t('profile.appSettings'),
+      onPress: () => navigation.navigate('Preferences' as never),
+    },
+    {
+      icon: 'notifications-outline' as const,
+      title: t('profile.manageNotifications'),
       onPress: () => navigation.navigate('Notifications' as never),
     },
     {
-      icon: 'lock-closed-outline',
-      title: t('profile.security'),
-      subtitle: t('profile.securityDesc'),
-      onPress: () => navigation.navigate('Security' as never),
+      icon: 'key-outline' as const,
+      title: t('profile.accessCodes'),
+      onPress: () => showAlert(t('common.info'), t('common.comingSoon')),
     },
     {
-      icon: 'language-outline',
-      title: t('profile.language'),
-      subtitle: currentLanguage === 'fr' ? t('profile.languageFr') : t('profile.languageEn'),
-      onPress: () => setShowLanguageModal(true),
+      icon: 'help-circle-outline' as const,
+      title: t('profile.helpSupport'),
+      onPress: () => navigation.navigate('HelpSupport' as never),
     },
     {
-      icon: 'help-circle-outline',
-      title: t('profile.help'),
-      subtitle: t('profile.helpDesc'),
-      onPress: () => Alert.alert('Info', 'Fonctionnalité à venir'),
+      icon: 'shield-outline' as const,
+      title: t('profile.legalPrivacy'),
+      onPress: () => showAlert(t('common.info'), t('common.comingSoon')),
     },
   ];
 
   return (
-    <View style={styles.fullContainer}>
-      <SafeAreaView style={styles.safeAreaTop} edges={['top']}>
-        <View style={styles.statusBarBackground} />
-      </SafeAreaView>
+    <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
-        {/* Green Gradient Header */}
+        {/* Header */}
         <LinearGradient
-          colors={[colors.primary[600], colors.primary[500], colors.primary[400]]}
+          colors={['#1B3A5C', '#234B73', '#2C5C8A']}
           style={styles.gradientHeader}
           start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+          end={{ x: 0, y: 1 }}
         >
-          <View style={styles.profileHeaderContent}>
-            <View style={styles.avatarContainer}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>
-                  {user?.firstName?.charAt(0) || user?.name?.charAt(0) || 'U'}
-                </Text>
+          <Text style={styles.headerTitle}>{t('profile.title')}</Text>
+
+          <View style={styles.profileSection}>
+            {/* Avatar */}
+            <View style={styles.avatar}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </View>
+
+            {/* Name + Unit + Badge */}
+            <View style={styles.profileInfo}>
+              <View style={styles.nameRow}>
+                <Text style={styles.profileName}>{fullName}</Text>
+                <TouchableOpacity onPress={() => navigation.navigate('PersonalInfo' as never)}>
+                  <Text style={styles.editLink}>{t('profile.editProfile')}</Text>
+                </TouchableOpacity>
+              </View>
+              {unitInfo ? <Text style={styles.unitText}>{unitInfo}</Text> : null}
+              <View style={styles.verifiedBadge}>
+                <Ionicons name="checkmark-circle" size={14} color="#16A34A" />
+                <Text style={styles.verifiedText}>{t('profile.verifiedResident')}</Text>
               </View>
             </View>
-            <Text style={styles.userName}>
-              {user?.firstName || user?.name || 'User'}
-            </Text>
-            <Text style={styles.userEmail}>{user?.email}</Text>
           </View>
+
+          {/* View Activity History */}
+          <TouchableOpacity
+            style={styles.activityLink}
+            onPress={() => showAlert(t('common.info'), t('common.comingSoon'))}
+          >
+            <Text style={styles.activityLinkText}>{t('profile.viewActivityHistory')}</Text>
+          </TouchableOpacity>
         </LinearGradient>
 
-        <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+        >
           {/* Menu Items */}
-          <Card style={styles.card}>
+          <View style={styles.menuCard}>
             {menuItems.map((item, index) => (
               <TouchableOpacity
                 key={index}
@@ -118,170 +151,144 @@ export const ProfileScreen = () => {
                   index === menuItems.length - 1 && styles.lastMenuItem,
                 ]}
                 onPress={item.onPress}
+                activeOpacity={0.6}
               >
                 <View style={styles.menuItemIcon}>
-                  <Ionicons name={item.icon as any} size={24} color={colors.primary[500]} />
+                  <Ionicons name={item.icon as any} size={22} color={colors.primary[500]} />
                 </View>
-                <View style={styles.menuItemContent}>
-                  <Text style={styles.menuItemTitle}>{item.title}</Text>
-                  <Text style={styles.menuItemSubtitle}>{item.subtitle}</Text>
-                </View>
+                <Text style={styles.menuItemTitle}>{item.title}</Text>
                 <Ionicons name="chevron-forward" size={20} color={colors.neutral[400]} />
               </TouchableOpacity>
             ))}
-          </Card>
+          </View>
+
+          {/* Logout */}
+          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+            <Ionicons name="log-out-outline" size={22} color="#EF4444" />
+            <Text style={styles.logoutText}>{t('profile.logout')}</Text>
+          </TouchableOpacity>
 
           {/* App Info */}
           <View style={styles.appInfo}>
-            <Text style={styles.appInfoText}>KeyPlus Parking</Text>
-            <Text style={styles.appInfoVersion}>Version 2.0.0</Text>
+            <Text style={styles.appInfoText}>Residence Plus</Text>
+            <Text style={styles.appInfoVersion}>Version 1.0.0</Text>
           </View>
 
-          {/* Logout Button */}
-          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-            <Ionicons name="log-out-outline" size={24} color={colors.error[600]} />
-            <Text style={styles.logoutText}>{t('profile.logout')}</Text>
-          </TouchableOpacity>
+          <View style={{ height: spacing.xl }} />
         </ScrollView>
       </View>
-
-      {/* Language Selection Modal */}
-      <Modal
-        visible={showLanguageModal}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setShowLanguageModal(false)}
-      >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setShowLanguageModal(false)}
-        >
-          <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-            <Text style={styles.modalTitle}>{t('profile.language')}</Text>
-
-            {availableLanguages.map((language) => (
-              <TouchableOpacity
-                key={language.code}
-                style={[
-                  styles.languageOption,
-                  currentLanguage === language.code && styles.languageOptionActive
-                ]}
-                onPress={async () => {
-                  await changeLanguage(language.code);
-                  setShowLanguageModal(false);
-                }}
-              >
-                <Text style={styles.languageFlag}>{language.flag}</Text>
-                <Text style={[
-                  styles.languageName,
-                  currentLanguage === language.code && styles.languageNameActive
-                ]}>
-                  {language.name}
-                </Text>
-                {currentLanguage === language.code && (
-                  <Ionicons name="checkmark-circle" size={24} color={colors.primary[600]} />
-                )}
-              </TouchableOpacity>
-            ))}
-
-            <TouchableOpacity
-              style={styles.modalCloseButton}
-              onPress={() => setShowLanguageModal(false)}
-            >
-              <Text style={styles.modalCloseButtonText}>{t('common.cancel')}</Text>
-            </TouchableOpacity>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      <SafeAreaView style={styles.safeAreaBottom} edges={['bottom']}>
-        <View style={styles.bottomBarBackground} />
-      </SafeAreaView>
-    </View>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  fullContainer: {
+  safeArea: {
     flex: 1,
-    backgroundColor: colors.gray[50],
-  },
-  safeAreaTop: {
-    flex: 0,
-    backgroundColor: colors.primary[600],
-  },
-  statusBarBackground: {
-    height: 0,
-  },
-  safeAreaBottom: {
-    flex: 0,
-    backgroundColor: colors.gray[50],
-  },
-  bottomBarBackground: {
-    height: 0,
+    backgroundColor: '#1B3A5C',
   },
   container: {
     flex: 1,
     backgroundColor: colors.gray[50],
+  },
+  gradientHeader: {
+    paddingTop: 16,
+    paddingBottom: 20,
+    paddingHorizontal: spacing.lg,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+  },
+  headerTitle: {
+    fontSize: typography.fontSize['2xl'],
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+    marginBottom: spacing.lg,
+  },
+  profileSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatar: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderWidth: 3,
+    borderColor: 'rgba(255, 255, 255, 0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.md,
+  },
+  avatarText: {
+    fontSize: 26,
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+  },
+  profileInfo: {
+    flex: 1,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  profileName: {
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+  },
+  editLink: {
+    fontSize: typography.fontSize.sm,
+    color: 'rgba(255, 255, 255, 0.8)',
+    fontWeight: typography.fontWeight.medium,
+  },
+  unitText: {
+    fontSize: typography.fontSize.xs,
+    color: 'rgba(255, 255, 255, 0.7)',
+    marginTop: 2,
+  },
+  verifiedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 6,
+  },
+  verifiedText: {
+    fontSize: typography.fontSize.xs,
+    color: '#A7F3D0',
+    fontWeight: typography.fontWeight.semibold,
+  },
+  activityLink: {
+    alignItems: 'center',
+    marginTop: spacing.md,
+  },
+  activityLinkText: {
+    fontSize: typography.fontSize.sm,
+    color: 'rgba(255, 255, 255, 0.7)',
+    fontWeight: typography.fontWeight.medium,
+    textDecorationLine: 'underline',
   },
   scrollView: {
     flex: 1,
   },
   content: {
     padding: spacing.lg,
-  },
-  gradientHeader: {
     paddingTop: 20,
-    paddingBottom: 32,
-    paddingHorizontal: spacing.lg,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    shadowColor: colors.primary[900],
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
+  },
+  menuCard: {
+    backgroundColor: colors.white,
+    borderRadius: 16,
+    paddingHorizontal: spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
     shadowRadius: 8,
-    elevation: 8,
-  },
-  profileHeaderContent: {
-    alignItems: 'center',
-  },
-  avatarContainer: {
-    marginBottom: spacing.md,
-  },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    borderWidth: 3,
-    borderColor: 'rgba(255, 255, 255, 0.4)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontSize: 32,
-    fontWeight: typography.fontWeight.bold,
-    color: '#ffffff',
-  },
-  userName: {
-    fontSize: typography.fontSize['2xl'],
-    fontWeight: typography.fontWeight.bold,
-    color: '#ffffff',
-    marginBottom: spacing.xs,
-  },
-  userEmail: {
-    fontSize: typography.fontSize.sm,
-    color: 'rgba(255, 255, 255, 0.9)',
-    fontWeight: '500',
-  },
-  card: {
+    elevation: 3,
     marginBottom: spacing.lg,
-    overflow: 'hidden',
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: spacing.md,
+    paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: colors.neutral[100],
   },
@@ -289,122 +296,44 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
   },
   menuItemIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.primary[50],
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: spacing.md,
-  },
-  menuItemContent: {
-    flex: 1,
+    marginRight: 14,
   },
   menuItemTitle: {
+    flex: 1,
     fontSize: typography.fontSize.base,
-    fontWeight: typography.fontWeight.semibold,
+    fontWeight: typography.fontWeight.medium,
     color: colors.text.primary,
-    marginBottom: spacing.xs / 2,
-  },
-  menuItemSubtitle: {
-    fontSize: typography.fontSize.sm,
-    color: colors.neutral[600],
-  },
-  appInfo: {
-    alignItems: 'center',
-    marginVertical: spacing.lg,
-  },
-  appInfoText: {
-    fontSize: typography.fontSize.sm,
-    color: colors.neutral[600],
-    fontWeight: typography.fontWeight.semibold,
-  },
-  appInfoVersion: {
-    fontSize: typography.fontSize.xs,
-    color: colors.neutral[500],
-    marginTop: spacing.xs / 2,
   },
   logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing.lg,
-    borderRadius: 16,
-    backgroundColor: colors.error[50],
-    borderWidth: 2,
-    borderColor: colors.error[200],
-    marginBottom: spacing.xl,
+    padding: spacing.md,
+    gap: 8,
   },
   logoutText: {
     fontSize: typography.fontSize.base,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.error[600],
-    marginLeft: spacing.sm,
-  },
-  // Language Modal Styles
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: spacing.lg,
-  },
-  modalContent: {
-    backgroundColor: '#ffffff',
-    borderRadius: 20,
-    padding: spacing.xl,
-    width: '100%',
-    maxWidth: 400,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.3,
-    shadowRadius: 20,
-    elevation: 10,
-  },
-  modalTitle: {
-    fontSize: typography.fontSize.xl,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.text.primary,
-    marginBottom: spacing.lg,
-    textAlign: 'center',
-  },
-  languageOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing.md,
-    borderRadius: 12,
-    marginBottom: spacing.sm,
-    backgroundColor: colors.neutral[50],
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  languageOptionActive: {
-    backgroundColor: colors.primary[50],
-    borderColor: colors.primary[600],
-  },
-  languageFlag: {
-    fontSize: 32,
-    marginRight: spacing.md,
-  },
-  languageName: {
-    flex: 1,
-    fontSize: typography.fontSize.lg,
     fontWeight: typography.fontWeight.semibold,
-    color: colors.text.primary,
+    color: '#EF4444',
   },
-  languageNameActive: {
-    color: colors.primary[600],
-  },
-  modalCloseButton: {
-    marginTop: spacing.lg,
-    padding: spacing.md,
-    borderRadius: 12,
-    backgroundColor: colors.neutral[100],
+  appInfo: {
     alignItems: 'center',
+    marginTop: spacing.sm,
   },
-  modalCloseButtonText: {
-    fontSize: typography.fontSize.base,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.text.primary,
+  appInfoText: {
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[400],
+    fontWeight: typography.fontWeight.medium,
+  },
+  appInfoVersion: {
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[300],
+    marginTop: 2,
   },
 });

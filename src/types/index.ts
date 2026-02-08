@@ -17,3 +17,12 @@ export * from './invitation.types';
 
 // API
 export * from './api.types';
+
+// Document
+export * from './document.types';
+
+// Invoice
+export * from './invoice.types';
+
+// Service
+export * from './service.types';

@@ -8,317 +8,696 @@ import {
   RefreshControl,
   ActivityIndicator,
   SafeAreaView,
+  Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { Card } from '@/components/common';
 import { colors, typography, spacing } from '@/theme';
-import { useAuth, useVehicles, useInvitations, useParking, useTranslation } from '@/hooks';
+import { useAuth, useInvitations, useTranslation } from '@/hooks';
+
+
+const getGreetingKey = (): string => {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'dashboard.goodMorning';
+  if (hour < 18) return 'dashboard.goodAfternoon';
+  return 'dashboard.goodEvening';
+};
 
 export const DashboardScreen = () => {
   const navigation = useNavigation();
   const { user } = useAuth();
   const { t } = useTranslation();
-  const { vehicles, isLoading: loadingVehicles } = useVehicles();
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 768;
   const {
     activeInvitations,
-    pendingInvitations,
     isLoading: loadingInvitations,
   } = useInvitations();
-  const {
-    mySpots,
-    activeSession,
-    stats,
-    isLoadingSpots,
-    isLoadingStats,
-  } = useParking();
 
   const [refreshing, setRefreshing] = React.useState(false);
 
   const onRefresh = React.useCallback(async () => {
     setRefreshing(true);
-    // React Query will automatically refetch all queries
     setTimeout(() => setRefreshing(false), 1000);
   }, []);
 
-  const isLoading = loadingVehicles || loadingInvitations || isLoadingSpots || isLoadingStats;
+  const firstName = user?.firstName || user?.name || t('dashboard.resident');
 
+  // Helper: strip \n from translation text for desktop single-line display
+  const dt = (key: string) => t(key).replace(/\n/g, ' ');
+
+  // ─── Desktop Layout ───────────────────────────────────────────────────────
+  if (isDesktop) {
+    return (
+      <SafeAreaView style={styles.safeAreaDesktop}>
+        {/* Desktop Blue Header */}
+        <LinearGradient
+          colors={['#1B3A5C', '#234B73', '#2C5C8A']}
+          style={styles.desktopHeader}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+        >
+          <View style={styles.desktopHeaderRow}>
+            <View style={styles.desktopHeaderLeft}>
+              <Ionicons name="home-outline" size={28} color="rgba(255,255,255,0.9)" />
+              <View>
+                <Text style={styles.desktopHeaderTitle}>{t('nav.home')}</Text>
+                <Text style={styles.desktopHeaderGreeting}>
+                  {t(getGreetingKey())}, {firstName}
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.desktopHeaderAvatar}
+              onPress={() => navigation.navigate('Profile' as never)}
+            >
+              <Text style={styles.avatarInitial}>
+                {firstName.charAt(0).toUpperCase()}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.desktopScrollContent}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          }
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.desktopContent}>
+
+            {/* Quick Actions 2x2 Grid */}
+            <View style={styles.desktopQuickGrid}>
+              <TouchableOpacity
+                style={styles.desktopQuickCard}
+                onPress={() => navigation.navigate('Access' as never)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.desktopQuickIcon, { backgroundColor: '#1B3A5C' }]}>
+                  <Ionicons name="key" size={24} color="#FFFFFF" />
+                </View>
+                <Text style={styles.desktopQuickText}>{dt('dashboard.openGate')}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.desktopQuickCard}
+                onPress={() => navigation.navigate('Visitors' as never, { screen: 'CreateInvitation' } as never)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.desktopQuickIcon, { backgroundColor: '#16A34A' }]}>
+                  <Ionicons name="person-add" size={24} color="#FFFFFF" />
+                </View>
+                <Text style={styles.desktopQuickText}>{dt('dashboard.inviteVisitor')}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.desktopQuickCard}
+                onPress={() => navigation.navigate('Bookings' as never)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.desktopQuickIcon, { backgroundColor: '#E8792B' }]}>
+                  <Ionicons name="calendar" size={24} color="#FFFFFF" />
+                </View>
+                <Text style={styles.desktopQuickText}>{dt('dashboard.bookAmenity')}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.desktopQuickCard}
+                onPress={() => navigation.navigate('Requests' as never, { screen: 'CreateRequest' } as never)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.desktopQuickIcon, { backgroundColor: '#EF4444' }]}>
+                  <Ionicons name="document-text" size={24} color="#FFFFFF" />
+                </View>
+                <Text style={styles.desktopQuickText}>{dt('dashboard.createRequest')}</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Side-by-side: Active Visitor + Upcoming Booking */}
+            <View style={styles.desktopRow}>
+              {/* Active Visitor */}
+              <View style={[styles.widgetCard, styles.desktopHalfCard]}>
+                <View style={styles.widgetHeader}>
+                  <Text style={styles.widgetTitleAccent}>{t('dashboard.activeVisitor')}</Text>
+                </View>
+                {loadingInvitations && !refreshing ? (
+                  <ActivityIndicator size="small" color={colors.primary[500]} style={{ paddingVertical: 12 }} />
+                ) : activeInvitations.length > 0 ? (
+                  <TouchableOpacity
+                    onPress={() => navigation.navigate('Visitors' as never, {
+                      screen: 'InvitationDetails',
+                      params: { id: activeInvitations[0].id }
+                    } as never)}
+                  >
+                    <View style={styles.visitorItem}>
+                      <View style={styles.visitorAvatar}>
+                        <Text style={styles.visitorAvatarText}>
+                          {activeInvitations[0].visitorName?.charAt(0)?.toUpperCase() || 'V'}
+                        </Text>
+                      </View>
+                      <View style={styles.visitorInfo}>
+                        <Text style={styles.visitorName}>{activeInvitations[0].visitorName}</Text>
+                        <View style={styles.visitorStatusRow}>
+                          <View style={styles.statusBadge}>
+                            <View style={styles.statusDotWhite} />
+                            <Text style={styles.statusBadgeText}>{t('dashboard.arrived')}</Text>
+                          </View>
+                        </View>
+                        <Text style={styles.visitorPassType}>
+                          {t('dashboard.guestPass')} - {t('dashboard.ends')} {activeInvitations[0].visitTimeEnd || '9:30 PM'}
+                        </Text>
+                      </View>
+                    </View>
+                    {activeInvitations[0].vehiclePlateNumber && (
+                      <View style={styles.plateBadgeRow}>
+                        <View style={styles.plateBadge}>
+                          <Ionicons name="car" size={12} color="#FFFFFF" />
+                          <Text style={styles.plateBadgeText}>{activeInvitations[0].vehiclePlateNumber}</Text>
+                        </View>
+                      </View>
+                    )}
+                    <TouchableOpacity style={styles.viewDetailsBtn}>
+                      <Text style={styles.viewDetailsLink}>{t('dashboard.viewDetails')} &gt;</Text>
+                    </TouchableOpacity>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.emptyWidget}>
+                    <Ionicons name="people-outline" size={28} color={colors.neutral[300]} />
+                    <Text style={styles.emptyWidgetText}>{t('dashboard.noActiveVisitors')}</Text>
+                  </View>
+                )}
+              </View>
+
+              {/* Upcoming Booking */}
+              <View style={[styles.widgetCard, styles.desktopHalfCard]}>
+                <View style={styles.widgetHeader}>
+                  <Text style={styles.widgetTitleAccent}>{t('dashboard.nextBooking')}</Text>
+                </View>
+                <View style={styles.bookingItem}>
+                  <View style={styles.bookingIconContainer}>
+                    <Ionicons name="fitness" size={20} color={colors.primary[500]} />
+                  </View>
+                  <View style={styles.bookingInfo}>
+                    <Text style={styles.bookingName}>{t('dashboard.gymSession')}</Text>
+                    <Text style={styles.bookingTime}>{t('dashboard.gymTime')}</Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.viewDetailsBtn}
+                  onPress={() => navigation.navigate('Bookings' as never)}
+                >
+                  <Text style={styles.viewDetailsLink}>{t('dashboard.viewDetails')} &gt;</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Open Request */}
+            <View style={styles.widgetCard}>
+              <View style={styles.widgetHeader}>
+                <Text style={styles.widgetTitle}>{t('dashboard.openRequest')}</Text>
+                <TouchableOpacity onPress={() => navigation.navigate('Requests' as never)}>
+                  <Text style={styles.viewAllLink}>{t('dashboard.track')} &gt;</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.requestItem}>
+                <View style={[styles.requestIconContainer, { backgroundColor: '#FEF3E2' }]}>
+                  <Ionicons name="construct" size={18} color="#E8792B" />
+                </View>
+                <View style={styles.requestInfo}>
+                  <Text style={styles.requestTitle}>{t('dashboard.leakingPipe')}</Text>
+                  <Text style={styles.requestMeta}>{t('dashboard.urgentRepair')}</Text>
+                  <View style={styles.requestPriority}>
+                    <View style={[styles.priorityDot, { backgroundColor: '#EF4444' }]} />
+                    <Text style={styles.priorityText}>{t('dashboard.highPriority')}</Text>
+                  </View>
+                </View>
+                <TouchableOpacity style={styles.trackButton} onPress={() => navigation.navigate('Requests' as never)}>
+                  <Text style={styles.trackButtonText}>{t('dashboard.track')}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Announcements */}
+            <View style={styles.widgetCard}>
+              <View style={styles.widgetHeader}>
+                <Text style={styles.widgetTitle}>{t('dashboard.announcements')}</Text>
+                <TouchableOpacity onPress={() => navigation.navigate('Hub' as never)}>
+                  <Text style={styles.viewAllLink}>{t('dashboard.viewAll')} &gt;</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.announcementItem}>
+                <Ionicons name="megaphone" size={16} color={colors.secondary[500]} style={{ marginRight: 12, marginTop: 2 }} />
+                <View style={styles.announcementInfo}>
+                  <Text style={styles.announcementTitle}>{t('dashboard.poolCleaning')}</Text>
+                  <Text style={styles.announcementText}>{t('dashboard.poolCleaningTime')}</Text>
+                </View>
+              </View>
+              <View style={[styles.announcementItem, { borderBottomWidth: 0 }]}>
+                <Ionicons name="megaphone" size={16} color={colors.secondary[500]} style={{ marginRight: 12, marginTop: 2 }} />
+                <View style={styles.announcementInfo}>
+                  <Text style={styles.announcementTitle}>{t('dashboard.maintenanceUpdate')}</Text>
+                  <Text style={styles.announcementText}>{t('dashboard.waterShutdown')}</Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={{ height: spacing.lg }} />
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  // ─── Mobile Layout ────────────────────────────────────────────────────────
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
-        {/* Blue Gradient Header with Version Badge */}
+        {/* Blue Gradient Header */}
         <LinearGradient
-        colors={[colors.primary[600], colors.primary[500], colors.primary[400]]}
-        style={styles.gradientHeader}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-      >
-        <View style={styles.headerTop}>
-          {user?.unitNumber && (
-            <View style={styles.unitBadge}>
-              <Text style={styles.unitText}>{t('profile.unit')} {user.unitNumber}</Text>
+          colors={['#2E6DB4', '#6BA3E0', '#D6E8F7']}
+          style={styles.gradientHeader}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+        >
+          {/* Greeting Row */}
+          <View style={styles.headerRow}>
+            <View style={styles.headerLeft}>
+              <View style={styles.greetingRow}>
+                <Ionicons name="home-outline" size={20} color="rgba(255,255,255,0.9)" />
+                <Text style={styles.greeting}>{t(getGreetingKey())},</Text>
+              </View>
+              <Text style={styles.userName}>{firstName}</Text>
             </View>
-          )}
-        </View>
-        <View style={styles.headerContent}>
-          <View>
-            <Text style={styles.greeting}>{t('dashboard.hello')},</Text>
-            <Text style={styles.userName}>{user?.firstName || user?.name || t('dashboard.resident')}</Text>
+            <TouchableOpacity
+              style={styles.profileAvatar}
+              onPress={() => navigation.navigate('Profile' as never)}
+            >
+              <Text style={styles.avatarInitial}>
+                {firstName.charAt(0).toUpperCase()}
+              </Text>
+            </TouchableOpacity>
           </View>
-          <View style={styles.headerIcon}>
-            <Ionicons name="car-sport" size={32} color="rgba(255,255,255,0.3)" />
-          </View>
-        </View>
-      </LinearGradient>
 
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
-      >
-
-      {isLoading && !refreshing ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary[500]} />
-        </View>
-      ) : (
-        <>
-          {/* My Spots de Parking */}
-          <Card style={[styles.card, styles.cardWithParkingBorder]}>
-            <View style={[styles.cardHeaderWithBg, styles.parkingHeader]}>
-              <Text style={styles.cardTitleInHeader}>{t('dashboard.mySpots')}</Text>
-              <TouchableOpacity onPress={() => navigation.navigate('Parking' as never)}>
-                <Text style={styles.seeAllInHeader}>{t('dashboard.viewAll')}</Text>
-              </TouchableOpacity>
-            </View>
-
-            {mySpots.length > 0 ? (
-              <View style={styles.spotsContainer}>
-                {mySpots.slice(0, 2).map((spot) => (
-                  <View key={spot.id} style={styles.spotItem}>
-                    <View style={styles.spotInfo}>
-                      <Text style={styles.spotNumber}>{spot.spot?.spotNumber || spot.spotNumber}</Text>
-                      <Text style={styles.spotType}>
-                        {spot.allocationType === 'PRIMARY' ? t('dashboard.primary') :
-                         spot.allocationType === 'SECONDARY' ? t('dashboard.secondary') :
-                         spot.allocationType === 'SHARED' ? t('dashboard.shared') : spot.allocationType}
-                      </Text>
-                    </View>
-                    <View style={[
-                      styles.statusBadge,
-                      spot.spot?.isOccupied ? styles.statusOccupied : styles.statusAvailable
-                    ]}>
-                      <Text style={styles.statusText}>
-                        {spot.spot?.isOccupied ? t('dashboard.occupied') : t('dashboard.available')}
-                      </Text>
-                    </View>
-                  </View>
-                ))}
+          {/* Quick Actions Grid */}
+          <View style={styles.quickActions}>
+            <TouchableOpacity
+              style={[styles.quickActionCard, { backgroundColor: '#EFF6FF', borderLeftColor: '#1B3A5C' }]}
+              onPress={() => navigation.navigate('Access' as never)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.quickActionIcon, { backgroundColor: '#1B3A5C' }]}>
+                <Ionicons name="key" size={20} color="#FFFFFF" />
               </View>
-            ) : (
-              <Text style={styles.emptyText}>{t('dashboard.noAssignedSpots')}</Text>
-            )}
-
-            {activeSession && (
-              <View style={styles.activeSessionBanner}>
-                <Text style={styles.activeSessionText}>
-                  ✓ {t('dashboard.activeSession')} {activeSession.parkingSpot?.spotNumber}
-                </Text>
-              </View>
-            )}
-          </Card>
-
-          {/* Invitations Active */}
-          <Card style={[styles.card, styles.cardWithInvitationsBorder]}>
-            <View style={[styles.cardHeaderWithBg, styles.invitationsHeader]}>
-              <Text style={styles.cardTitleInHeader}>{t('invitations.title')}</Text>
-              <TouchableOpacity onPress={() => navigation.navigate('Invitations' as never, { screen: 'InvitationsList' } as never)}>
-                <Text style={styles.seeAllInHeader}>{t('dashboard.viewAll')}</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.statsRow}>
-              <View style={styles.statItem}>
-                <Text style={styles.statValue}>{pendingInvitations.length}</Text>
-                <Text style={styles.statLabel}>{t('invitations.pending')}</Text>
-              </View>
-              <View style={styles.statDivider} />
-              <View style={styles.statItem}>
-                <Text style={styles.statValue}>{activeInvitations.length}</Text>
-                <Text style={styles.statLabel}>{t('invitations.active')}</Text>
-              </View>
-            </View>
-
-            {activeInvitations.length > 0 ? (
-              <View style={styles.invitationsContainer}>
-                {activeInvitations.slice(0, 2).map((invitation) => (
-                  <TouchableOpacity
-                    key={invitation.id}
-                    style={styles.invitationItem}
-                    onPress={() => navigation.navigate('Invitations' as never, { screen: 'InvitationDetails', params: { id: invitation.id } } as never)}
-                  >
-                    <View>
-                      <Text style={styles.invitationName}>{invitation.visitorName}</Text>
-                      <Text style={styles.invitationDate}>
-                        {new Date(invitation.visitDate).toLocaleDateString('fr-FR')} • {invitation.visitTimeStart}
-                      </Text>
-                    </View>
-                    <View style={styles.invitationStatusBadge}>
-                      <Text style={styles.invitationStatusText}>{t('invitations.active')}</Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            ) : (
-              <Text style={styles.emptyText}>{t('invitations.noActiveInvitations')}</Text>
-            )}
+              <Text style={[styles.quickActionText, { color: '#1B3A5C' }]}>{t('dashboard.openGate')}</Text>
+            </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.createButton}
-              onPress={() => navigation.navigate('Invitations' as never, { screen: 'CreateInvitation' } as never)}
+              style={[styles.quickActionCard, { backgroundColor: '#ECFDF5', borderLeftColor: '#16A34A' }]}
+              onPress={() => navigation.navigate('Visitors' as never, { screen: 'CreateInvitation' } as never)}
+              activeOpacity={0.7}
             >
-              <Text style={styles.createButtonText}>+ {t('invitations.newInvitation')}</Text>
+              <View style={[styles.quickActionIcon, { backgroundColor: '#16A34A' }]}>
+                <Ionicons name="person-add" size={20} color="#FFFFFF" />
+              </View>
+              <Text style={[styles.quickActionText, { color: '#15803D' }]}>{t('dashboard.inviteVisitor')}</Text>
             </TouchableOpacity>
-          </Card>
 
-          {/* My Vehicles */}
-          <Card style={[styles.card, styles.cardWithVehiclesBorder]}>
-            <View style={[styles.cardHeaderWithBg, styles.vehiclesHeader]}>
-              <Text style={styles.cardTitleInHeader}>{t('vehicles.title')}</Text>
-              <TouchableOpacity onPress={() => navigation.navigate('Vehicles' as never)}>
-                <Text style={styles.seeAllInHeader}>{t('dashboard.viewAll')}</Text>
+            <TouchableOpacity
+              style={[styles.quickActionCard, { backgroundColor: '#FFF7ED', borderLeftColor: '#E8792B' }]}
+              onPress={() => navigation.navigate('Bookings' as never)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.quickActionIcon, { backgroundColor: '#E8792B' }]}>
+                <Ionicons name="calendar" size={20} color="#FFFFFF" />
+              </View>
+              <Text style={[styles.quickActionText, { color: '#C2410C' }]}>{t('dashboard.bookAmenity')}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.quickActionCard, { backgroundColor: '#FEF2F2', borderLeftColor: '#EF4444' }]}
+              onPress={() => navigation.navigate('Requests' as never, { screen: 'CreateRequest' } as never)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.quickActionIcon, { backgroundColor: '#EF4444' }]}>
+                <Ionicons name="document-text" size={20} color="#FFFFFF" />
+              </View>
+              <Text style={[styles.quickActionText, { color: '#DC2626' }]}>{t('dashboard.createRequest')}</Text>
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+
+        {/* Scrollable Content */}
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          }
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Next Booking */}
+          <View style={styles.widgetCard}>
+            <View style={styles.widgetHeader}>
+              <Text style={styles.widgetTitle}>{t('dashboard.nextBooking')}</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('Bookings' as never)}>
+                <Text style={styles.viewAllLink}>{t('dashboard.viewAll')} &gt;</Text>
               </TouchableOpacity>
             </View>
+            <View style={styles.bookingItem}>
+              <View style={styles.bookingIconContainer}>
+                <Ionicons name="fitness-outline" size={20} color={colors.primary[500]} />
+              </View>
+              <View style={styles.bookingInfo}>
+                <Text style={styles.bookingName}>{t('dashboard.gymSession')}</Text>
+                <Text style={styles.bookingTime}>{t('dashboard.gymTime')}</Text>
+              </View>
+              <TouchableOpacity>
+                <Text style={styles.viewDetailsLink}>{t('dashboard.viewDetails')} &gt;</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
 
-            {vehicles.length > 0 ? (
-              <View style={styles.vehiclesContainer}>
-                {vehicles.slice(0, 2).map((vehicle) => (
-                  <View key={vehicle.id} style={styles.vehicleItem}>
-                    <View>
-                      <Text style={styles.vehicleName}>
-                        {vehicle.make} {vehicle.model}
-                      </Text>
-                      <Text style={styles.vehiclePlate}>{vehicle.plateNumber}</Text>
-                    </View>
-                    {vehicle.isPrimary && (
-                      <View style={styles.primaryBadge}>
-                        <Text style={styles.primaryText}>{t('vehicles.primary')}</Text>
+          {/* Active Visitor */}
+          <View style={styles.widgetCard}>
+            <View style={styles.widgetHeader}>
+              <Text style={styles.widgetTitle}>{t('dashboard.activeVisitor')}</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('Visitors' as never)}>
+                <Text style={styles.viewAllLink}>{t('dashboard.viewAll')} &gt;</Text>
+              </TouchableOpacity>
+            </View>
+            {loadingInvitations && !refreshing ? (
+              <ActivityIndicator size="small" color={colors.primary[500]} style={{ paddingVertical: 12 }} />
+            ) : activeInvitations.length > 0 ? (
+              <TouchableOpacity
+                style={styles.visitorItem}
+                onPress={() => navigation.navigate('Visitors' as never, {
+                  screen: 'InvitationDetails',
+                  params: { id: activeInvitations[0].id }
+                } as never)}
+              >
+                <View style={styles.visitorAvatar}>
+                  <Text style={styles.visitorAvatarText}>
+                    {activeInvitations[0].visitorName?.charAt(0)?.toUpperCase() || 'V'}
+                  </Text>
+                </View>
+                <View style={styles.visitorInfo}>
+                  <View style={styles.visitorNameRow}>
+                    <Text style={styles.visitorName}>{activeInvitations[0].visitorName}</Text>
+                    {activeInvitations[0].vehiclePlateNumber && (
+                      <View style={styles.plateBadge}>
+                        <Ionicons name="car" size={10} color="#FFFFFF" />
+                        <Text style={styles.plateBadgeText}>{activeInvitations[0].vehiclePlateNumber}</Text>
                       </View>
                     )}
                   </View>
-                ))}
-              </View>
-            ) : (
-              <Text style={styles.emptyText}>{t('dashboard.noRegisteredVehicles')}</Text>
-            )}
-
-            <TouchableOpacity
-              style={styles.createButton}
-              onPress={() => navigation.navigate('Vehicles' as never, { screen: 'AddVehicle' } as never)}
-            >
-              <Text style={styles.createButtonText}>{t('vehicles.addVehicle')}</Text>
-            </TouchableOpacity>
-          </Card>
-
-          {/* Statistiques */}
-          {stats && (
-            <Card style={[styles.card, styles.cardWithStatsBorder]}>
-              <View style={[styles.cardHeaderWithBg, styles.statsHeader]}>
-                <Text style={styles.cardTitleInHeader}>{t('dashboard.thisMonth')}</Text>
-              </View>
-              <View style={styles.statsGrid}>
-                <View style={styles.statBox}>
-                  <Text style={styles.statBoxValue}>
-                    {activeInvitations.length + pendingInvitations.length}
+                  <View style={styles.visitorStatusRow}>
+                    <View style={styles.statusBadge}>
+                      <View style={styles.statusDotWhite} />
+                      <Text style={styles.statusBadgeText}>{t('dashboard.arrived')}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.visitorPassType}>
+                    {t('dashboard.guestPass')} - {t('dashboard.ends')} {activeInvitations[0].visitTimeEnd || '9:30 PM'}
                   </Text>
-                  <Text style={styles.statBoxLabel}>{t('invitations.title')}</Text>
                 </View>
-                <View style={styles.statBox}>
-                  <Text style={styles.statBoxValue}>{vehicles.length}</Text>
-                  <Text style={styles.statBoxLabel}>{t('vehicles.title')}</Text>
-                </View>
-                <View style={styles.statBox}>
-                  <Text style={styles.statBoxValue}>{mySpots.length}</Text>
-                  <Text style={styles.statBoxLabel}>{t('dashboard.spots')}</Text>
+                <Text style={styles.viewDetailsLink}>{t('dashboard.viewDetails')} &gt;</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.emptyWidget}>
+                <Ionicons name="people-outline" size={28} color={colors.neutral[300]} />
+                <Text style={styles.emptyWidgetText}>{t('dashboard.noActiveVisitors')}</Text>
+              </View>
+            )}
+          </View>
+
+          {/* Open Request */}
+          <View style={styles.widgetCard}>
+            <View style={styles.widgetHeader}>
+              <Text style={styles.widgetTitle}>{t('dashboard.openRequest')}</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('Requests' as never)}>
+                <Text style={styles.viewAllLink}>{t('dashboard.track')} &gt;</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.requestItem}>
+              <View style={[styles.requestIconContainer, { backgroundColor: '#FEF3E2' }]}>
+                <Ionicons name="construct-outline" size={18} color="#E8792B" />
+              </View>
+              <View style={styles.requestInfo}>
+                <Text style={styles.requestTitle}>{t('dashboard.leakingPipe')}</Text>
+                <Text style={styles.requestMeta}>{t('dashboard.urgentRepair')}</Text>
+                <View style={styles.requestPriority}>
+                  <View style={[styles.priorityDot, { backgroundColor: '#EF4444' }]} />
+                  <Text style={styles.priorityText}>{t('dashboard.highPriority')}</Text>
                 </View>
               </View>
-            </Card>
-          )}
-        </>
-      )}
-      </ScrollView>
+              <TouchableOpacity style={styles.trackButton} onPress={() => navigation.navigate('Requests' as never)}>
+                <Text style={styles.trackButtonText}>{t('dashboard.track')}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Announcements */}
+          <View style={styles.widgetCard}>
+            <View style={styles.widgetHeader}>
+              <Text style={styles.widgetTitle}>{t('dashboard.announcements')}</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('Hub' as never)}>
+                <Text style={styles.viewAllLink}>{t('dashboard.viewAll')} &gt;</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity style={styles.announcementItem} onPress={() => navigation.navigate('Hub' as never)} activeOpacity={0.7}>
+              <View style={styles.announcementIconCircle}>
+                <Ionicons name="megaphone-outline" size={16} color={colors.secondary[500]} />
+              </View>
+              <View style={styles.announcementInfo}>
+                <Text style={styles.announcementTitle}>{t('dashboard.maintenanceUpdate')}</Text>
+                <Text style={styles.announcementText}>{t('dashboard.waterShutdown')}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.neutral[400]} />
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.announcementItem, { borderBottomWidth: 0 }]} onPress={() => navigation.navigate('Hub' as never)} activeOpacity={0.7}>
+              <View style={styles.announcementIconCircle}>
+                <Ionicons name="megaphone-outline" size={16} color={colors.secondary[500]} />
+              </View>
+              <View style={styles.announcementInfo}>
+                <Text style={styles.announcementTitle}>{t('dashboard.poolCleaning')}</Text>
+                <Text style={styles.announcementText}>{t('dashboard.poolCleaningTime')}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.neutral[400]} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={{ height: spacing.lg }} />
+        </ScrollView>
       </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  // ─── Mobile Styles ──────────────────────────────────────────────────────
   safeArea: {
     flex: 1,
-    backgroundColor: colors.primary[500],
+    backgroundColor: '#2E6DB4',
   },
   container: {
     flex: 1,
-    backgroundColor: colors.gray[50],
+    backgroundColor: colors.background.surface,
   },
+  gradientHeader: {
+    paddingTop: 16,
+    paddingBottom: 20,
+    paddingHorizontal: spacing.lg,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  headerLeft: {},
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  greetingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  greeting: {
+    fontSize: typography.fontSize.base,
+    color: 'rgba(255, 255, 255, 0.8)',
+    fontWeight: typography.fontWeight.medium,
+  },
+  userName: {
+    fontSize: typography.fontSize['2xl'],
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+    marginTop: 2,
+  },
+  profileAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarInitial: {
+    fontSize: typography.fontSize.xl,
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+  },
+  quickActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  quickActionCard: {
+    width: '47%' as any,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderLeftWidth: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.10,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  quickActionIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  quickActionText: {
+    fontSize: 13,
+    fontWeight: typography.fontWeight.bold,
+    lineHeight: 17,
+  },
+
+  // ─── Desktop Styles ─────────────────────────────────────────────────────
+  safeAreaDesktop: {
+    flex: 1,
+    backgroundColor: colors.background.surface,
+  },
+  desktopHeader: {
+    paddingVertical: 16,
+    paddingHorizontal: 32,
+  },
+  desktopHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    maxWidth: 800,
+  },
+  desktopHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  desktopHeaderTitle: {
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+  },
+  desktopHeaderGreeting: {
+    fontSize: typography.fontSize.sm,
+    color: 'rgba(255, 255, 255, 0.8)',
+    marginTop: 2,
+  },
+  desktopHeaderAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  desktopScrollContent: {
+    alignItems: 'center',
+    paddingBottom: 32,
+  },
+  desktopContent: {
+    padding: 32,
+    paddingTop: 24,
+    width: '100%' as any,
+    maxWidth: 800,
+  },
+  desktopPageTitle: {
+    fontSize: typography.fontSize['2xl'],
+    fontWeight: typography.fontWeight.bold,
+    color: colors.text.primary,
+    marginBottom: 24,
+  },
+  desktopQuickGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginBottom: 24,
+  },
+  desktopQuickCard: {
+    width: '48%' as any,
+    backgroundColor: colors.white,
+    borderRadius: 16,
+    paddingVertical: 20,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  desktopQuickIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  desktopQuickText: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.text.primary,
+    textAlign: 'center',
+  },
+  desktopRow: {
+    flexDirection: 'row',
+    gap: 16,
+    marginBottom: spacing.md,
+  },
+  desktopHalfCard: {
+    flex: 1,
+    marginBottom: 0,
+  },
+
+  // ─── Shared Widget Styles ───────────────────────────────────────────────
   scrollView: {
     flex: 1,
   },
   content: {
     padding: spacing.lg,
-  },
-  gradientHeader: {
-    paddingTop: 50,
-    paddingBottom: 24,
-    paddingHorizontal: spacing.lg,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    shadowColor: colors.primary[900],
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  headerContent: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  headerIcon: {
-    opacity: 0.3,
-  },
-  greeting: {
-    fontSize: typography.fontSize.base,
-    color: 'rgba(255, 255, 255, 0.9)',
-    fontWeight: '500',
-  },
-  userName: {
-    fontSize: typography.fontSize['2xl'],
-    fontWeight: typography.fontWeight.bold,
-    color: '#ffffff',
-    marginTop: spacing.xs,
-  },
-  unitBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.3)',
-  },
-  unitText: {
-    fontSize: typography.fontSize.sm,
-    fontWeight: typography.fontWeight.semibold,
-    color: '#ffffff',
+    paddingTop: 16,
   },
   loadingContainer: {
     flex: 1,
@@ -326,262 +705,252 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: spacing['4xl'],
   },
-  card: {
-    marginBottom: spacing.lg,
-    overflow: 'hidden',
-    borderWidth: 2,
-  },
-  cardWithParkingBorder: {
-    borderColor: colors.primary[500],
-  },
-  cardWithInvitationsBorder: {
-    borderColor: '#7c3aed',
-  },
-  cardWithVehiclesBorder: {
-    borderColor: '#ea580c',
-  },
-  cardWithStatsBorder: {
-    borderColor: '#2563eb',
-  },
-  cardHeaderWithBg: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 14,
-    marginHorizontal: -spacing.lg,
-    marginTop: -spacing.lg,
-    marginBottom: spacing.md,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-  },
-  parkingHeader: {
-    backgroundColor: colors.primary[500],
-  },
-  invitationsHeader: {
-    backgroundColor: '#7c3aed',
-  },
-  vehiclesHeader: {
-    backgroundColor: '#ea580c',
-  },
-  statsHeader: {
-    backgroundColor: '#2563eb',
-  },
-  cardTitleInHeader: {
-    fontSize: typography.fontSize.lg,
-    fontWeight: '800',
-    color: '#ffffff',
-    letterSpacing: 0.3,
-  },
-  seeAllInHeader: {
-    fontSize: typography.fontSize.sm,
-    color: 'rgba(255, 255, 255, 0.95)',
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-  },
-  spotsContainer: {
-    gap: spacing.sm,
-  },
-  spotItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    backgroundColor: colors.gray[50],
+  widgetCard: {
+    backgroundColor: colors.white,
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.gray[200],
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    marginBottom: spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  spotInfo: {
+  widgetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.sm,
+  },
+  widgetTitle: {
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.text.primary,
+  },
+  widgetTitleAccent: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.primary[500],
+  },
+  viewAllLink: {
+    fontSize: typography.fontSize.sm,
+    color: colors.primary[500],
+    fontWeight: typography.fontWeight.medium,
+  },
+  viewDetailsLink: {
+    fontSize: typography.fontSize.xs,
+    color: colors.primary[500],
+    fontWeight: typography.fontWeight.medium,
+  },
+  viewDetailsBtn: {
+    marginTop: spacing.sm,
+  },
+
+  // Booking
+  bookingItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  bookingIconContainer: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.primary[50],
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  bookingInfo: {
     flex: 1,
   },
-  spotNumber: {
+  bookingName: {
     fontSize: typography.fontSize.base,
     fontWeight: typography.fontWeight.semibold,
     color: colors.text.primary,
   },
-  spotType: {
-    fontSize: typography.fontSize.sm,
-    color: colors.neutral[600],
-    marginTop: spacing.xs,
+  bookingTime: {
+    fontSize: typography.fontSize.xs,
+    color: colors.text.secondary,
+    marginTop: 2,
   },
-  statusBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  statusOccupied: {
-    backgroundColor: '#fef2f2',
-    borderWidth: 1,
-    borderColor: '#fecaca',
-  },
-  statusAvailable: {
-    backgroundColor: '#dcfce7',
-    borderWidth: 1,
-    borderColor: '#86efac',
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  activeSessionBanner: {
-    marginTop: spacing.md,
-    padding: spacing.md,
-    backgroundColor: colors.success[50],
-    borderRadius: 8,
-    borderLeftWidth: 3,
-    borderLeftColor: colors.success[500],
-  },
-  activeSessionText: {
-    fontSize: typography.fontSize.sm,
-    color: colors.success[700],
-    fontWeight: typography.fontWeight.medium,
-  },
-  statsRow: {
+
+  // Visitor
+  visitorItem: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: spacing.md,
-    marginBottom: spacing.md,
-  },
-  statItem: {
     alignItems: 'center',
-    flex: 1,
   },
-  statValue: {
-    fontSize: typography.fontSize['2xl'],
+  visitorAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.primary[50],
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  visitorAvatarText: {
+    fontSize: typography.fontSize.lg,
     fontWeight: typography.fontWeight.bold,
     color: colors.primary[500],
   },
-  statLabel: {
-    fontSize: typography.fontSize.sm,
-    color: colors.neutral[600],
-    marginTop: spacing.xs,
-  },
-  statDivider: {
-    width: 1,
-    backgroundColor: colors.neutral[200],
-  },
-  invitationsContainer: {
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  invitationItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    backgroundColor: colors.gray[50],
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.gray[200],
-  },
-  invitationName: {
-    fontSize: typography.fontSize.base,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.text.primary,
-  },
-  invitationDate: {
-    fontSize: typography.fontSize.sm,
-    color: colors.neutral[600],
-    marginTop: spacing.xs,
-  },
-  invitationStatusBadge: {
-    backgroundColor: '#dcfce7',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#86efac',
-  },
-  invitationStatusText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.success[700],
-    letterSpacing: 0.5,
-  },
-  vehiclesContainer: {
-    gap: spacing.sm,
-  },
-  vehicleItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    backgroundColor: colors.gray[50],
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.gray[200],
-  },
-  vehicleName: {
-    fontSize: typography.fontSize.base,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.text.primary,
-  },
-  vehiclePlate: {
-    fontSize: typography.fontSize.sm,
-    color: colors.neutral[600],
-    marginTop: spacing.xs,
-  },
-  primaryBadge: {
-    backgroundColor: colors.primary[100],
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.primary[300],
-  },
-  primaryText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.primary[700],
-    letterSpacing: 0.5,
-  },
-  createButton: {
-    marginTop: spacing.md,
-    padding: 16,
-    backgroundColor: colors.primary[50],
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: colors.primary[200],
-    borderStyle: 'dashed',
-    alignItems: 'center',
-  },
-  createButtonText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.primary[600],
-    letterSpacing: 0.5,
-  },
-  emptyText: {
-    fontSize: typography.fontSize.sm,
-    color: colors.neutral[500],
-    fontStyle: 'italic',
-    textAlign: 'center',
-    paddingVertical: spacing.md,
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.md,
-  },
-  statBox: {
+  visitorInfo: {
     flex: 1,
-    padding: 16,
-    backgroundColor: colors.gray[50],
-    borderRadius: 16,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.gray[200],
   },
-  statBoxValue: {
-    fontSize: typography.fontSize.xl,
-    fontWeight: typography.fontWeight.bold,
+  visitorNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  visitorName: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
     color: colors.text.primary,
   },
-  statBoxLabel: {
+  plateBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#1B3A5C',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  plateBadgeRow: {
+    marginTop: 8,
+    marginLeft: 56,
+  },
+  plateBadgeText: {
+    fontSize: 10,
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+  },
+  visitorStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#22C55E',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  statusDotWhite: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FFFFFF',
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: typography.fontWeight.semibold,
+    color: '#FFFFFF',
+  },
+  visitorPassType: {
     fontSize: typography.fontSize.xs,
-    color: colors.neutral[600],
-    marginTop: spacing.xs,
+    color: colors.text.secondary,
+    marginTop: 4,
+  },
+
+  // Request
+  requestItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  requestIconContainer: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  requestInfo: {
+    flex: 1,
+  },
+  requestTitle: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  requestMeta: {
+    fontSize: typography.fontSize.xs,
+    color: colors.text.secondary,
+    marginTop: 2,
+  },
+  requestPriority: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+  },
+  priorityDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  priorityText: {
+    fontSize: 11,
+    color: '#EF4444',
+    fontWeight: typography.fontWeight.medium,
+  },
+  trackButton: {
+    backgroundColor: colors.primary[500],
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  trackButtonText: {
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+  },
+
+  // Announcements
+  announcementItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border.light,
+  },
+  announcementIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FEF3E2',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  announcementInfo: {
+    flex: 1,
+  },
+  announcementTitle: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  announcementText: {
+    fontSize: typography.fontSize.xs,
+    color: colors.text.secondary,
+    marginTop: 2,
+  },
+
+  // Empty
+  emptyWidget: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  emptyWidgetText: {
+    fontSize: typography.fontSize.sm,
+    color: colors.neutral[400],
   },
 });

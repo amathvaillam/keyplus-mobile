@@ -5,17 +5,17 @@ import {
   StyleSheet,
   FlatList,
   TouchableOpacity,
-  Alert,
   ActivityIndicator,
   RefreshControl,
   SafeAreaView,
 } from 'react-native';
+import { showAlert } from '@/utils/alert';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { Card, Button } from '@/components/common';
 import { colors, typography, spacing } from '@/theme';
-import { useVehicles } from '@/hooks';
+import { useVehicles, useTranslation } from '@/hooks';
 import { Vehicle } from '@/types/vehicle.types';
 
 export const VehiclesListScreen = () => {
@@ -29,6 +29,8 @@ export const VehiclesListScreen = () => {
     isSettingPrimary,
   } = useVehicles();
 
+  const { t } = useTranslation();
+
   const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = React.useCallback(() => {
@@ -37,21 +39,21 @@ export const VehiclesListScreen = () => {
   }, []);
 
   const handleDelete = (vehicle: Vehicle) => {
-    Alert.alert(
-      'Delete le véhicule',
-      `Are you sure you want to delete ${vehicle.make} ${vehicle.model} (${vehicle.plateNumber}) ?`,
+    showAlert(
+      t('vehicles.deleteVehicle'),
+      t('vehicles.deleteConfirmMessage', { vehicle: `${vehicle.make} ${vehicle.model} (${vehicle.plateNumber})` }),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Delete',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: () => {
             deleteVehicle(vehicle.id, {
               onSuccess: () => {
-                Alert.alert('Success', 'Vehicle deleted successfully');
+                showAlert(t('common.success'), t('vehicles.deleteSuccess'));
               },
               onError: (error: any) => {
-                Alert.alert('Error', error?.message || 'Unable to delete vehicle');
+                showAlert(t('common.error'), error?.message || t('vehicles.deleteError'));
               },
             });
           },
@@ -63,10 +65,10 @@ export const VehiclesListScreen = () => {
   const handleSetPrimary = (vehicle: Vehicle) => {
     setPrimary(vehicle.id, {
       onSuccess: () => {
-        Alert.alert('Success', 'Primary vehicle set');
+        showAlert(t('common.success'), t('vehicles.primarySet'));
       },
       onError: (error: any) => {
-        Alert.alert('Error', error?.message || 'Unable to set as primary');
+        showAlert(t('common.error'), error?.message || t('vehicles.setPrimaryError'));
       },
     });
   };
@@ -182,7 +184,7 @@ export const VehiclesListScreen = () => {
         colors={[colors.primary[600], colors.primary[500], colors.primary[400]]}
         style={styles.gradientHeader}
         start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+        end={{ x: 0, y: 1 }}
       >
         <View style={styles.headerContent}>
           <View>

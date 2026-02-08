@@ -242,7 +242,7 @@ export const InvitationsListScreen = () => {
         colors={[colors.primary[600], colors.primary[500], colors.primary[400]]}
         style={styles.gradientHeader}
         start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+        end={{ x: 0, y: 1 }}
       >
         <View style={styles.headerContent}>
           <View>

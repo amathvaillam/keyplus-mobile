@@ -1,30 +1,23 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   Share,
   ActivityIndicator,
-  Animated,
-  Dimensions,
+  Platform,
+  SafeAreaView,
 } from 'react-native';
+import { showAlert } from '@/utils/alert';
 import { LinearGradient } from 'expo-linear-gradient';
-import { FontAwesome } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from '@/utils/clipboard';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
-import ViewShot from 'react-native-view-shot';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
-import QRCode from 'react-native-qrcode-svg';
-import { Button, Card } from '@/components/common';
 import { colors, typography, spacing } from '@/theme';
-import { useInvitation, useInvitations } from '@/hooks';
+import { useInvitation, useInvitations, useTranslation } from '@/hooks';
 import { InvitationsStackParamList } from '@/navigation/MainNavigator';
-
-const { width } = Dimensions.get('window');
 
 type InvitationDetailsRouteProp = RouteProp<InvitationsStackParamList, 'InvitationDetails'>;
 
@@ -35,213 +28,136 @@ export const InvitationDetailsScreen = () => {
 
   const { invitation, isLoading } = useInvitation(id);
   const { extendInvitation, cancelInvitation, isExtending, isCancelling } = useInvitations();
-
-  const [qrCodeRef, setQrCodeRef] = useState<any>(null);
-  const viewShotRef = useRef<ViewShot>(null);
-
-  // Animations pour effets futuristes
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const glowAnim = useRef(new Animated.Value(0)).current;
-  const rotateAnim = useRef(new Animated.Value(0)).current;
-  const scanLineAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    // Animation de pulsation du QR code
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.05,
-          duration: 2000,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 2000,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-
-    // Animation de lueur néon
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(glowAnim, {
-          toValue: 1,
-          duration: 1500,
-          useNativeDriver: true,
-        }),
-        Animated.timing(glowAnim, {
-          toValue: 0,
-          duration: 1500,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-
-    // Animation de rotation lente pour les cercles
-    Animated.loop(
-      Animated.timing(rotateAnim, {
-        toValue: 1,
-        duration: 20000,
-        useNativeDriver: true,
-      })
-    ).start();
-
-    // Animation scan line
-    Animated.loop(
-      Animated.timing(scanLineAnim, {
-        toValue: 1,
-        duration: 3000,
-        useNativeDriver: true,
-      })
-    ).start();
-  }, []);
+  const { t } = useTranslation();
 
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={colors.primary[500]} />
-        <Text style={styles.loadingText}>Chargement...</Text>
+        <Text style={styles.loadingText}>{t('common.loading')}</Text>
       </View>
     );
   }
 
   if (!invitation) {
     return (
-      <View style={styles.errorContainer}>
-        <Text style={styles.errorTitle}>Invitation non trouvée</Text>
-        <Button title="Retour" onPress={() => navigation.goBack()} />
+      <View style={styles.loadingContainer}>
+        <Ionicons name="alert-circle-outline" size={48} color={colors.neutral[400]} />
+        <Text style={styles.errorTitle}>{t('common.notFound')}</Text>
+        <TouchableOpacity style={styles.backBtnAlt} onPress={() => navigation.goBack()}>
+          <Text style={styles.backBtnAltText}>{t('common.ok')}</Text>
+        </TouchableOpacity>
       </View>
     );
   }
 
-  const getStatusColor = (status: string) => {
+  const getStatusConfig = (status: string) => {
     switch (status) {
       case 'PENDING':
-        return { bg: colors.warning[100], text: colors.warning[700] };
+        return { label: t('invitations.pending'), color: colors.warning[600], bg: colors.warning[50], icon: 'time-outline' as const };
       case 'ACTIVE':
-        return { bg: colors.success[100], text: colors.success[700] };
+        return { label: t('invitations.active'), color: colors.success[600], bg: colors.success[50], icon: 'checkmark-circle-outline' as const };
+      case 'ARRIVED':
+        return { label: t('dashboard.arrived'), color: colors.success[700], bg: colors.success[50], icon: 'log-in-outline' as const };
+      case 'DEPARTED':
+        return { label: t('dashboard.inside'), color: colors.primary[600], bg: colors.primary[50], icon: 'log-out-outline' as const };
       case 'USED':
-        return { bg: colors.neutral[100], text: colors.neutral[600] };
+        return { label: 'Used', color: colors.neutral[600], bg: colors.neutral[100], icon: 'checkmark-done-outline' as const };
       case 'EXPIRED':
-        return { bg: colors.error[100], text: colors.error[700] };
+        return { label: t('invitations.expired'), color: colors.error[600], bg: colors.error[50], icon: 'close-circle-outline' as const };
       case 'CANCELLED':
-        return { bg: colors.neutral[200], text: colors.neutral[500] };
+        return { label: t('invitations.cancelSuccess'), color: colors.neutral[500], bg: colors.neutral[100], icon: 'ban-outline' as const };
       default:
-        return { bg: colors.neutral[100], text: colors.neutral[600] };
+        return { label: status, color: colors.neutral[600], bg: colors.neutral[100], icon: 'ellipse-outline' as const };
     }
   };
 
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case 'PENDING':
-        return 'Pending';
-      case 'ACTIVE':
-        return 'Active';
-      case 'USED':
-        return 'Utilisée';
-      case 'EXPIRED':
-        return 'Expirée';
-      case 'CANCELLED':
-        return 'Annulée';
-      default:
-        return status;
+  const getVisitorTypeLabel = (type?: string) => {
+    switch (type) {
+      case 'GUEST': return t('invitations.guest');
+      case 'FAMILY': return t('invitations.family');
+      case 'SERVICE': return t('invitations.service');
+      default: return undefined;
     }
   };
 
-  const statusColors = getStatusColor(invitation.status);
+  const statusConfig = getStatusConfig(invitation.status);
+  const canModify = invitation.status === 'PENDING' || invitation.status === 'ACTIVE';
+  const visitDate = new Date(invitation.visitDate);
+  const isToday = visitDate.toDateString() === new Date().toDateString();
 
   const handleCopyCode = () => {
     Clipboard.setString(invitation.accessCode);
-    Alert.alert('Success', 'Code d\'accès copié dans le presse-papier');
+    showAlert(t('common.success'), t('invitations.codeCopied'));
+  };
+
+  const webShare = async (text: string, title?: string) => {
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      await navigator.share({ title: title || 'Residence Plus', text });
+    } else {
+      await Clipboard.setString(text);
+      showAlert(t('common.success'), t('invitations.messageCopied'));
+    }
+  };
+
+  const buildShareMessage = () => {
+    const plateInfo = invitation.vehiclePlateNumber ? `\nPlaque: ${invitation.vehiclePlateNumber}` : '';
+    return `Hello ${invitation.visitorName},\n\nVotre code d'accès pour la visite du ${new Date(invitation.visitDate).toLocaleDateString('fr-FR')} est: ${invitation.accessCode}${plateInfo}\nHeure: ${invitation.visitTimeStart} - ${invitation.visitTimeEnd}\n\nMerci!`;
   };
 
   const handleShareSMS = async () => {
-    const plateInfo = invitation.vehiclePlateNumber ? `\nPlaque: ${invitation.vehiclePlateNumber}` : '';
-    const message = `Hello ${invitation.visitorName},\n\nVotre code d'accès pour la visite du ${new Date(invitation.visitDate).toLocaleDateString('fr-FR')} est: ${invitation.accessCode}${plateInfo}\nHeure: ${invitation.visitTimeStart} - ${invitation.visitTimeEnd}\n\nMerci!`;
-
     try {
-      await Share.share({
-        message,
-      });
-    } catch (error) {
-      Alert.alert('Error', 'Impossible de partager par SMS');
+      const message = buildShareMessage();
+      if (Platform.OS === 'web') {
+        await webShare(message, "Code d'accès visiteur");
+      } else {
+        await Share.share({ message });
+      }
+    } catch {
+      showAlert(t('common.error'), t('invitations.shareSmsError'));
     }
   };
 
   const handleShareEmail = async () => {
-    if (!viewShotRef.current) {
-      Alert.alert('Error', 'La vue n\'est pas encore prête');
-      return;
-    }
-
     try {
-      const uri = await viewShotRef.current.capture();
-      const subject = 'Code d\'accès visiteur - KeyPlus Parking';
-
-      const sharingAvailable = await Sharing.isAvailableAsync();
-      if (sharingAvailable) {
-        await Sharing.shareAsync(uri, {
-          mimeType: 'image/png',
-          dialogTitle: subject,
-          UTI: 'public.png',
-        });
+      const message = buildShareMessage();
+      if (Platform.OS === 'web') {
+        await webShare(message, "Code d'accès visiteur");
       } else {
-        const plateInfo = invitation.vehiclePlateNumber ? `- Plaque: ${invitation.vehiclePlateNumber}\n` : '';
-        const body = `Hello ${invitation.visitorName},\n\nVotre code d'accès pour la visite du ${new Date(invitation.visitDate).toLocaleDateString('fr-FR')} est: ${invitation.accessCode}\n\nDétails:\n${plateInfo}- Heure d'arrivée: ${invitation.visitTimeStart}\n- Heure de départ: ${invitation.visitTimeEnd}\n${invitation.notes ? `- Notes: ${invitation.notes}\n` : ''}\n\nVeuillez scanner le QR code ci-joint à l'entrée.\n\nMerci!`;
-        await Share.share({
-          message: `${subject}\n\n${body}`,
-        });
+        await Share.share({ message });
       }
-    } catch (error) {
-      console.error('Error lors du partage par email:', error);
-      Alert.alert('Error', 'Impossible de partager par email');
+    } catch {
+      showAlert(t('common.error'), t('invitations.shareEmailError'));
     }
   };
 
   const handleShareWhatsApp = async () => {
-    if (!viewShotRef.current) {
-      Alert.alert('Error', 'La vue n\'est pas encore prête');
-      return;
-    }
-
     try {
-      const uri = await viewShotRef.current.capture();
-
-      const sharingAvailable = await Sharing.isAvailableAsync();
-      if (sharingAvailable) {
-        await Sharing.shareAsync(uri, {
-          mimeType: 'image/png',
-          dialogTitle: 'Partager via WhatsApp',
-          UTI: 'public.png',
-        });
+      const message = buildShareMessage();
+      if (Platform.OS === 'web') {
+        await webShare(message, "Code d'accès visiteur");
       } else {
-        const plateInfo = invitation.vehiclePlateNumber ? `\n🚗 Plaque: ${invitation.vehiclePlateNumber}` : '';
-        const message = `👋 Hello ${invitation.visitorName},\n\n🔑 Votre code d'accès pour la visite du ${new Date(invitation.visitDate).toLocaleDateString('fr-FR')} est: *${invitation.accessCode}*${plateInfo}\n⏰ Heure: ${invitation.visitTimeStart} - ${invitation.visitTimeEnd}\n\n📱 Scannez le QR code ci-joint à l'entrée.\n\nMerci! ✅`;
-        await Share.share({
-          message,
-        });
+        await Share.share({ message });
       }
-    } catch (error) {
-      console.error('Error lors du partage par WhatsApp:', error);
-      Alert.alert('Error', 'Impossible de partager par WhatsApp');
+    } catch {
+      showAlert(t('common.error'), t('invitations.shareWhatsappError'));
     }
   };
 
   const handleExtend = () => {
-    Alert.alert(
-      'Prolonger l\'invitation',
-      'Voulez-vous prolonger cette invitation de 2 heures?',
+    showAlert(
+      t('invitations.extendTitle'),
+      t('invitations.extendMessage'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Prolonger',
+          text: t('common.confirm'),
           onPress: async () => {
             try {
               await extendInvitation(id, 2);
-              Alert.alert('Success', 'Invitation prolongée de 2 heures');
+              showAlert(t('common.success'), t('invitations.extendSuccess'));
             } catch (error: any) {
-              Alert.alert('Error', error.message || 'Impossible de prolonger l\'invitation');
+              showAlert(t('common.error'), error.message || t('invitations.extendError'));
             }
           },
         },
@@ -250,22 +166,22 @@ export const InvitationDetailsScreen = () => {
   };
 
   const handleCancel = () => {
-    Alert.alert(
-      'Cancel l\'invitation',
-      'Êtes-vous sûr de vouloir annuler cette invitation? Cette action est irréversible.',
+    showAlert(
+      t('invitations.cancelTitle'),
+      t('invitations.cancelMessage'),
       [
-        { text: 'Non', style: 'cancel' },
+        { text: t('common.no'), style: 'cancel' },
         {
-          text: 'Oui, annuler',
+          text: t('common.confirm'),
           style: 'destructive',
           onPress: async () => {
             try {
               await cancelInvitation(id);
-              Alert.alert('Success', 'Invitation annulée', [
-                { text: 'OK', onPress: () => navigation.goBack() },
+              showAlert(t('common.success'), t('invitations.cancelSuccess'), [
+                { text: t('common.ok'), onPress: () => navigation.goBack() },
               ]);
             } catch (error: any) {
-              Alert.alert('Error', error.message || 'Impossible d\'annuler l\'invitation');
+              showAlert(t('common.error'), error.message || t('invitations.cancelError'));
             }
           },
         },
@@ -273,1385 +189,464 @@ export const InvitationDetailsScreen = () => {
     );
   };
 
-  const canModify = invitation.status === 'PENDING' || invitation.status === 'ACTIVE';
-  const visitDate = new Date(invitation.visitDate);
-  const isToday = visitDate.toDateString() === new Date().toDateString();
-
   return (
-    <ScrollView style={styles.container}>
-      {/* Header Spatial avec Status */}
-      <LinearGradient
-        colors={['#0A0E27', '#1A1B3D', '#0F1629']}
-        style={styles.spatialHeader}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-      >
-        {/* Grille de fond */}
-        <View style={styles.headerGrid}>
-          {[...Array(4)].map((_, i) => (
-            <View key={`hg-${i}`} style={[styles.headerGridLine, { top: i * 30 }]} />
-          ))}
-        </View>
-
-        {/* Bouton Retour */}
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <LinearGradient
-            colors={['#00F5FF20', '#00D4FF30', '#00F5FF20']}
-            style={styles.backButtonGradient}
-          >
-            <FontAwesome name="arrow-left" size={18} color="#00F5FF" />
-          </LinearGradient>
-        </TouchableOpacity>
-
-        {/* Titre de mission */}
-        <View style={styles.missionHeader}>
-          <Text style={styles.missionCode}>MISSION ID: {invitation.id.slice(0, 8).toUpperCase()}</Text>
-          <View style={styles.statusContainer}>
-            <LinearGradient
-              colors={['#00F5FF', '#00D4FF']}
-              style={styles.statusGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-            >
-              <Text style={styles.statusLabel}>STATUS</Text>
-            </LinearGradient>
-            <View style={styles.statusValueBox}>
-              <View style={styles.statusDotPulse} />
-              <Text style={styles.statusValue}>{getStatusLabel(invitation.status).toUpperCase()}</Text>
-            </View>
-          </View>
-        </View>
-      </LinearGradient>
-
-      {/* QR Code Futuriste - Design Spatial */}
-      {canModify && (
-        <View style={styles.futuristicQrSection}>
-          {/* Fond cosmique avec gradient */}
-          <LinearGradient
-            colors={['#0A0E27', '#1A1B3D', '#0A0E27']}
-            style={styles.cosmicBackground}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-          >
-            {/* Grille cyberpunk de fond */}
-            <View style={styles.gridOverlay}>
-              {[...Array(8)].map((_, i) => (
-                <View key={`h-${i}`} style={[styles.gridLineH, { top: i * 60 }]} />
-              ))}
-              {[...Array(5)].map((_, i) => (
-                <View key={`v-${i}`} style={[styles.gridLineV, { left: i * (width / 5) }]} />
-              ))}
-            </View>
-
-            {/* Cercles orbitaux animés */}
-            <Animated.View
-              style={[
-                styles.orbitalRing1,
-                {
-                  transform: [
-                    {
-                      rotate: rotateAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ['0deg', '360deg'],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            />
-            <Animated.View
-              style={[
-                styles.orbitalRing2,
-                {
-                  transform: [
-                    {
-                      rotate: rotateAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ['360deg', '0deg'],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            />
-
-            {/* Titre holographique */}
-            <View style={styles.holographicHeader}>
-              <LinearGradient
-                colors={['#00F5FF', '#00D4FF', '#00F5FF']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.holographicTitleGradient}
-              >
-                <Text style={styles.holographicTitle}>◢ ACCESS QUANTUM CODE ◣</Text>
-              </LinearGradient>
-              <View style={styles.scanIndicator}>
-                <Text style={styles.scanText}>● SCANNING ENABLED</Text>
-              </View>
-            </View>
-
-            {/* Container QR avec effet holographique */}
-            <View style={styles.qrHologramContainer}>
-              {/* Coins futuristes */}
-              <View style={styles.cornerTL} />
-              <View style={styles.cornerTR} />
-              <View style={styles.cornerBL} />
-              <View style={styles.cornerBR} />
-
-              {/* Lueur néon animée */}
-              <Animated.View
-                style={[
-                  styles.neonGlow,
-                  {
-                    opacity: glowAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0.3, 0.8],
-                    }),
-                  },
-                ]}
-              />
-
-              {/* QR Code avec animation de pulsation */}
-              <Animated.View
-                style={[
-                  styles.qrCodeWrapper,
-                  {
-                    transform: [{ scale: pulseAnim }],
-                  },
-                ]}
-              >
-                <LinearGradient
-                  colors={['#FFFFFF', '#E0F7FF', '#FFFFFF']}
-                  style={styles.qrGradientBg}
-                >
-                  <QRCode
-                    value={invitation.accessCode}
-                    size={220}
-                    backgroundColor="#FFFFFF"
-                    color="#000000"
-                    getRef={(ref) => setQrCodeRef(ref)}
-                  />
-                </LinearGradient>
-              </Animated.View>
-
-              {/* Ligne de scan animée */}
-              <Animated.View
-                style={[
-                  styles.scanLine,
-                  {
-                    transform: [
-                      {
-                        translateY: scanLineAnim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [-120, 120],
-                        }),
-                      },
-                    ],
-                  },
-                ]}
-              />
-
-              {/* Données hexadécimales défilantes */}
-              <View style={styles.hexDataOverlay}>
-                <Text style={styles.hexText}>0xA7F...</Text>
-              </View>
-            </View>
-
-            {/* Code PIN avec design futuriste */}
-            <View style={styles.pinContainer}>
-              <Text style={styles.pinLabel}>⬢ SECURITY PIN ⬢</Text>
-              <TouchableOpacity onPress={handleCopyCode} style={styles.pinCodeBox}>
-                <LinearGradient
-                  colors={['#00F5FF15', '#00D4FF25', '#00F5FF15']}
-                  style={styles.pinGradient}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                >
-                  <Text style={styles.pinCode}>{invitation.accessCode}</Text>
-                  <Text style={styles.pinCopyHint}>⚡ TAP TO COPY</Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            </View>
-
-            {/* Instructions avec effet néon */}
-            <View style={styles.instructionsPanel}>
-              <View style={styles.instructionLine}>
-                <Text style={styles.instructionIcon}>▸</Text>
-                <Text style={styles.instructionText}>POSITION QR CODE AT SCANNER</Text>
-              </View>
-              <View style={styles.instructionLine}>
-                <Text style={styles.instructionIcon}>▸</Text>
-                <Text style={styles.instructionText}>MAINTAIN 15-30CM DISTANCE</Text>
-              </View>
-              <View style={styles.instructionLine}>
-                <Text style={styles.instructionIcon}>▸</Text>
-                <Text style={styles.instructionText}>WAIT FOR CONFIRMATION SIGNAL</Text>
-              </View>
-            </View>
-
-            {/* Indicateur de validité */}
-            <View style={styles.validityIndicator}>
-              <View style={styles.validityDot} />
-              <Text style={styles.validityText}>CODE VALID • EXPIRES {invitation.visitTimeEnd}</Text>
-            </View>
-          </LinearGradient>
-        </View>
-      )}
-
-
-      {/* Visitor Details - Design Spatial */}
-      <View style={styles.dataPanel}>
+    <SafeAreaView style={styles.safeArea}>
+      <View style={styles.container}>
+        {/* Header */}
         <LinearGradient
-          colors={['#0A0E2710', '#1A1B3D20', '#0A0E2710']}
-          style={styles.dataPanelGradient}
+          colors={['#1B3A5C', '#234B73', '#2C5C8A']}
+          style={styles.gradientHeader}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
         >
-          {/* Header du panneau */}
-          <View style={styles.panelHeader}>
-            <View style={styles.panelHeaderLine} />
-            <Text style={styles.panelTitle}>◆ Visitor information ◆</Text>
-            <View style={styles.panelHeaderLine} />
-          </View>
-
-          {/* Données visiteur */}
-          <View style={styles.dataMatrix}>
-            {/* Nom */}
-            <View style={styles.dataRow}>
-              <View style={styles.dataLabel}>
-                <Text style={styles.dataIcon}>👤</Text>
-                <Text style={styles.dataKey}>Nom</Text>
-              </View>
-              <Text style={styles.dataValue}>{invitation.visitorName}</Text>
-            </View>
-
-            {/* Phone */}
-            {invitation.phone && (
-              <View style={styles.dataRow}>
-                <View style={styles.dataLabel}>
-                  <Text style={styles.dataIcon}>📱</Text>
-                  <Text style={styles.dataKey}>Téléphone</Text>
-                </View>
-                <Text style={[styles.dataValue, styles.techFont]}>{invitation.phone}</Text>
-              </View>
-            )}
-
-            {/* Email */}
-            {invitation.email && (
-              <View style={styles.dataRow}>
-                <View style={styles.dataLabel}>
-                  <Text style={styles.dataIcon}>✉️</Text>
-                  <Text style={styles.dataKey}>Email</Text>
-                </View>
-                <Text style={[styles.dataValue, styles.techFont]}>{invitation.email}</Text>
-              </View>
-            )}
-
-            {/* Plaque */}
-            {invitation.vehiclePlateNumber && (
-              <View style={styles.dataRow}>
-                <View style={styles.dataLabel}>
-                  <Text style={styles.dataIcon}>🚗</Text>
-                  <Text style={styles.dataKey}>Véhicule</Text>
-                </View>
-                <View style={styles.plateContainer}>
-                  <Text style={styles.plateValue}>{invitation.vehiclePlateNumber}</Text>
-                </View>
-              </View>
-            )}
-
-            {/* Séparateur */}
-            <View style={styles.dataDivider}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>Informations de visite</Text>
-              <View style={styles.dividerLine} />
-            </View>
-
-            {/* Date */}
-            <View style={styles.dataRow}>
-              <View style={styles.dataLabel}>
-                <Text style={styles.dataIcon}>📅</Text>
-                <Text style={styles.dataKey}>Date</Text>
-              </View>
-              <Text style={styles.dataValue}>
-                {isToday ? 'Aujourd\'hui' : visitDate.toLocaleDateString('fr-FR', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric',
-                })}
-              </Text>
-            </View>
-
-            {/* Horaires */}
-            <View style={styles.dataRow}>
-              <View style={styles.dataLabel}>
-                <Text style={styles.dataIcon}>🕐</Text>
-                <Text style={styles.dataKey}>Horaires</Text>
-              </View>
-              <Text style={[styles.dataValue, styles.techFont]}>
-                {invitation.visitTimeStart} - {invitation.visitTimeEnd}
-              </Text>
-            </View>
-
-            {/* Durée */}
-            {invitation.expectedDuration && (
-              <View style={styles.dataRow}>
-                <View style={styles.dataLabel}>
-                  <Text style={styles.dataIcon}>⏱️</Text>
-                  <Text style={styles.dataKey}>Durée</Text>
-                </View>
-                <Text style={styles.dataValue}>{invitation.expectedDuration}h</Text>
-              </View>
-            )}
-
-            {/* Place */}
-            {invitation.parkingSpot && (
-              <View style={styles.dataRow}>
-                <View style={styles.dataLabel}>
-                  <Text style={styles.dataIcon}>🅿️</Text>
-                  <Text style={styles.dataKey}>Place</Text>
-                </View>
-                <Text style={styles.dataValue}>{invitation.parkingSpot.spotNumber}</Text>
-              </View>
-            )}
-
-            {/* Notes */}
-            {invitation.notes && (
-              <>
-                <View style={styles.dataDivider}>
-                  <View style={styles.dividerLine} />
-                  <Text style={styles.dividerText}>Notes</Text>
-                  <View style={styles.dividerLine} />
-                </View>
-                <View style={styles.notesBox}>
-                  <Text style={styles.notesContent}>{invitation.notes}</Text>
-                </View>
-              </>
-            )}
+          <View style={styles.headerContent}>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+              <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>{t('invitations.details')}</Text>
+            <View style={styles.placeholder} />
           </View>
         </LinearGradient>
-      </View>
 
-      {/* Share Actions - Design Spatial */}
-      {canModify && (
-        <View style={styles.sharePanel}>
-          <View style={styles.sharePanelHeader}>
-            <View style={styles.shareHeaderLine} />
-            <Text style={styles.sharePanelTitle}>◆ Partager l'invitation ◆</Text>
-            <View style={styles.shareHeaderLine} />
+        <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+          {/* Status Badge */}
+          <View style={[styles.statusBadge, { backgroundColor: statusConfig.bg }]}>
+            <Ionicons name={statusConfig.icon} size={20} color={statusConfig.color} />
+            <Text style={[styles.statusText, { color: statusConfig.color }]}>
+              {statusConfig.label}
+            </Text>
           </View>
 
-          <View style={styles.transmissionGrid}>
-            <TouchableOpacity style={styles.transmissionButton} onPress={handleShareSMS}>
-              <LinearGradient
-                colors={['#00F5FF15', '#00D4FF25', '#00F5FF15']}
-                style={styles.transmissionGradient}
-              >
-                <FontAwesome name="comment" size={24} color="#00F5FF" style={{ marginBottom: spacing.xs }} />
-                <Text style={styles.transmissionLabel}>SMS</Text>
-                <Text style={styles.transmissionSub}>Message</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.transmissionButton} onPress={handleShareEmail}>
-              <LinearGradient
-                colors={['#00F5FF15', '#00D4FF25', '#00F5FF15']}
-                style={styles.transmissionGradient}
-              >
-                <FontAwesome name="envelope" size={24} color="#00F5FF" style={{ marginBottom: spacing.xs }} />
-                <Text style={styles.transmissionLabel}>Email</Text>
-                <Text style={styles.transmissionSub}>Courriel</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.transmissionButton} onPress={handleShareWhatsApp}>
-              <LinearGradient
-                colors={['#00F5FF15', '#00D4FF25', '#00F5FF15']}
-                style={styles.transmissionGradient}
-              >
-                <FontAwesome name="whatsapp" size={24} color="#00F5FF" style={{ marginBottom: spacing.xs }} />
-                <Text style={styles.transmissionLabel}>WhatsApp</Text>
-                <Text style={styles.transmissionSub}>Messagerie</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
-
-      {/* Actions - Design Futuriste */}
-      {canModify && (
-        <View style={styles.commandPanel}>
-          {/* Bouton Prolonger */}
-          <View style={styles.actionCard}>
-            <LinearGradient
-              colors={['#0A0E2710', '#1A1B3D20', '#0A0E2710']}
-              style={styles.actionCardGradient}
-            >
-              <View style={styles.actionHeader}>
-                <View style={styles.actionHeaderLine} />
-                <Text style={styles.actionTitle}>◆ Action rapide ◆</Text>
-                <View style={styles.actionHeaderLine} />
+          {/* Access Code Card */}
+          <View style={styles.codeCard}>
+            <Text style={styles.codeLabel}>{t('common.info').toUpperCase()}</Text>
+            <Text style={styles.codeTitle}>Code d'accès</Text>
+            <TouchableOpacity style={styles.codeBox} onPress={handleCopyCode} activeOpacity={0.7}>
+              <Text style={styles.codeValue}>{invitation.accessCode}</Text>
+              <View style={styles.copyHint}>
+                <Ionicons name="copy-outline" size={16} color={colors.primary[500]} />
+                <Text style={styles.copyHintText}>Copier</Text>
               </View>
+            </TouchableOpacity>
+          </View>
 
+          {/* Visitor Info Card */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Ionicons name="person-outline" size={20} color={colors.primary[500]} />
+              <Text style={styles.cardTitle}>{t('invitations.visitorDetails')}</Text>
+            </View>
+
+            <InfoRow icon="person" label={t('invitations.visitorName').replace(' *', '')} value={invitation.visitorName} />
+            {invitation.phone && (
+              <InfoRow icon="call" label={t('invitations.phone').replace(' *', '')} value={invitation.phone} />
+            )}
+            {invitation.email && (
+              <InfoRow icon="mail" label={t('invitations.email').replace(' (optionnel)', '')} value={invitation.email} />
+            )}
+            {getVisitorTypeLabel(invitation.visitorType) && (
+              <InfoRow icon="pricetag" label={t('invitations.visitorType')} value={getVisitorTypeLabel(invitation.visitorType)!} />
+            )}
+            {invitation.vehiclePlateNumber && (
+              <InfoRow icon="car" label={t('invitations.licensePlate').replace(' (optionnel)', '')} value={invitation.vehiclePlateNumber} isPlate />
+            )}
+            {invitation.parkingRequired !== undefined && (
+              <InfoRow icon="navigate" label={t('invitations.parkingRequired')} value={invitation.parkingRequired ? t('invitations.parkingYes') : t('invitations.parkingNo')} />
+            )}
+          </View>
+
+          {/* Visit Info Card */}
+          <View style={styles.card}>
+            <View style={styles.cardHeader}>
+              <Ionicons name="calendar-outline" size={20} color={colors.primary[500]} />
+              <Text style={styles.cardTitle}>{t('invitations.visitInfo')}</Text>
+            </View>
+
+            <InfoRow
+              icon="calendar"
+              label="Date"
+              value={isToday ? "Aujourd'hui" : visitDate.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' })}
+            />
+            <InfoRow icon="time" label={t('invitations.startTime').replace(' *', '')} value={invitation.visitTimeStart} />
+            <InfoRow icon="time" label={t('invitations.endTime').replace(' *', '')} value={invitation.visitTimeEnd} />
+            {invitation.expectedDuration && (
+              <InfoRow icon="hourglass" label={t('invitations.allowedDuration').replace(' *', '')} value={`${invitation.expectedDuration}h`} />
+            )}
+            {invitation.actualArrival && (
+              <InfoRow icon="log-in" label={t('invitations.actualArrival')} value={new Date(invitation.actualArrival).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} />
+            )}
+            {invitation.actualDeparture && (
+              <InfoRow icon="log-out" label={t('invitations.actualDeparture')} value={new Date(invitation.actualDeparture).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} />
+            )}
+            {invitation.parkingSpot && (
+              <InfoRow icon="location" label="Place parking" value={invitation.parkingSpot.spotNumber} />
+            )}
+          </View>
+
+          {/* Notes */}
+          {invitation.notes && (
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Ionicons name="document-text-outline" size={20} color={colors.primary[500]} />
+                <Text style={styles.cardTitle}>{t('invitations.notes').replace(' (optionnel)', '')}</Text>
+              </View>
+              <Text style={styles.notesText}>{invitation.notes}</Text>
+            </View>
+          )}
+
+          {/* Share Actions */}
+          {canModify && (
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Ionicons name="share-social-outline" size={20} color={colors.primary[500]} />
+                <Text style={styles.cardTitle}>Partager l'invitation</Text>
+              </View>
+              <View style={styles.shareRow}>
+                <TouchableOpacity style={styles.shareButton} onPress={handleShareSMS}>
+                  <View style={[styles.shareIconCircle, { backgroundColor: '#E8F5E9' }]}>
+                    <Ionicons name="chatbubble-outline" size={22} color="#4CAF50" />
+                  </View>
+                  <Text style={styles.shareLabel}>SMS</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.shareButton} onPress={handleShareEmail}>
+                  <View style={[styles.shareIconCircle, { backgroundColor: '#E3F2FD' }]}>
+                    <Ionicons name="mail-outline" size={22} color="#2196F3" />
+                  </View>
+                  <Text style={styles.shareLabel}>Email</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.shareButton} onPress={handleShareWhatsApp}>
+                  <View style={[styles.shareIconCircle, { backgroundColor: '#E8F5E9' }]}>
+                    <Ionicons name="logo-whatsapp" size={22} color="#25D366" />
+                  </View>
+                  <Text style={styles.shareLabel}>WhatsApp</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {/* Actions */}
+          {canModify && (
+            <View style={styles.actionsSection}>
               <TouchableOpacity
-                style={[styles.actionButton, styles.extendButton, isExtending && styles.actionButtonDisabled]}
+                style={[styles.actionButton, styles.extendButton, isExtending && styles.actionDisabled]}
                 onPress={handleExtend}
                 disabled={isExtending}
               >
-                <LinearGradient
-                  colors={isExtending ? ['#33415515', '#47556925', '#33415515'] : ['#00F5FF15', '#00D4FF25', '#00F5FF15']}
-                  style={styles.actionButtonGradient}
-                >
-                  <View style={styles.actionButtonContent}>
-                    <FontAwesome
-                      name={isExtending ? "spinner" : "clock-o"}
-                      size={28}
-                      color={isExtending ? "#64748B" : "#00F5FF"}
-                      style={{ marginBottom: spacing.xs }}
-                    />
-                    <Text style={[styles.actionLabel, isExtending && styles.actionLabelDisabled]}>
-                      {isExtending ? 'En cours...' : 'Prolonger de 2h'}
-                    </Text>
-                    <Text style={[styles.actionSubLabel, isExtending && styles.actionSubLabelDisabled]}>
-                      Ajouter du temps
-                    </Text>
-                  </View>
-                </LinearGradient>
+                <Ionicons name="time-outline" size={20} color={colors.primary[600]} />
+                <Text style={styles.extendText}>
+                  {isExtending ? t('common.loading') : 'Prolonger de 2h'}
+                </Text>
               </TouchableOpacity>
-            </LinearGradient>
-          </View>
-
-          {/* Bouton Cancel */}
-          <View style={styles.actionCard}>
-            <LinearGradient
-              colors={['#0A0E2710', '#1A1B3D20', '#0A0E2710']}
-              style={styles.actionCardGradient}
-            >
-              <View style={styles.actionHeader}>
-                <View style={styles.actionHeaderLine} />
-                <Text style={styles.actionTitleDanger}>◆ Zone de danger ◆</Text>
-                <View style={styles.actionHeaderLine} />
-              </View>
 
               <TouchableOpacity
-                style={[styles.actionButton, styles.cancelButton, isCancelling && styles.actionButtonDisabled]}
+                style={[styles.actionButton, styles.cancelActionButton, isCancelling && styles.actionDisabled]}
                 onPress={handleCancel}
                 disabled={isCancelling}
               >
-                <LinearGradient
-                  colors={isCancelling ? ['#33415515', '#47556925', '#33415515'] : ['#FF444415', '#FF224425', '#FF444415']}
-                  style={styles.actionButtonGradient}
-                >
-                  <View style={styles.actionButtonContent}>
-                    <FontAwesome
-                      name={isCancelling ? "spinner" : "times-circle"}
-                      size={28}
-                      color={isCancelling ? "#64748B" : "#FF4444"}
-                      style={{ marginBottom: spacing.xs }}
-                    />
-                    <Text style={[styles.actionLabelDanger, isCancelling && styles.actionLabelDisabled]}>
-                      {isCancelling ? 'Annulation...' : 'Cancel l\'invitation'}
-                    </Text>
-                    <Text style={[styles.actionSubLabelDanger, isCancelling && styles.actionSubLabelDisabled]}>
-                      Action irréversible
-                    </Text>
-                  </View>
-                </LinearGradient>
+                <Ionicons name="close-circle-outline" size={20} color={colors.error[600]} />
+                <Text style={styles.cancelText}>
+                  {isCancelling ? t('common.loading') : t('invitations.cancelTitle')}
+                </Text>
               </TouchableOpacity>
-            </LinearGradient>
-          </View>
-        </View>
-      )}
-
-      <View style={styles.bottomSpacer} />
-
-      {/* Vue cachée pour le partage - capturée par ViewShot */}
-      <ViewShot
-        ref={viewShotRef}
-        options={{ format: 'png', quality: 1.0 }}
-        style={styles.shareView}
-      >
-        <View style={styles.shareCard}>
-          {/* Header */}
-          <View style={styles.shareHeader}>
-            <Text style={styles.shareTitle}>KeyPlus Parking</Text>
-            <Text style={styles.shareSubtitle}>Code d'accès visiteur</Text>
-          </View>
-
-          {/* QR Code */}
-          <View style={styles.shareQrContainer}>
-            <QRCode
-              value={invitation.accessCode}
-              size={200}
-              backgroundColor="#FFFFFF"
-              color="#000000"
-            />
-          </View>
-
-          {/* Code d'accès */}
-          <View style={styles.shareCodeSection}>
-            <Text style={styles.shareCodeLabel}>CODE D'ACCÈS</Text>
-            <Text style={styles.shareCodeValue}>{invitation.accessCode}</Text>
-          </View>
-
-          {/* Informations visiteur */}
-          <View style={styles.shareInfoSection}>
-            <View style={styles.shareInfoRow}>
-              <Text style={styles.shareInfoLabel}>Visiteur:</Text>
-              <Text style={styles.shareInfoValue}>{invitation.visitorName}</Text>
             </View>
+          )}
 
-            <View style={styles.shareInfoRow}>
-              <Text style={styles.shareInfoLabel}>Date:</Text>
-              <Text style={styles.shareInfoValue}>
-                {new Date(invitation.visitDate).toLocaleDateString('fr-FR', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric',
-                })}
-              </Text>
-            </View>
-
-            <View style={styles.shareInfoRow}>
-              <Text style={styles.shareInfoLabel}>Horaire:</Text>
-              <Text style={styles.shareInfoValue}>
-                {invitation.visitTimeStart} - {invitation.visitTimeEnd}
-              </Text>
-            </View>
-
-            {invitation.vehiclePlateNumber && (
-              <View style={styles.shareInfoRow}>
-                <Text style={styles.shareInfoLabel}>Véhicule:</Text>
-                <Text style={styles.shareInfoValue}>{invitation.vehiclePlateNumber}</Text>
-              </View>
-            )}
-          </View>
-
-          {/* Footer */}
-          <View style={styles.shareFooter}>
-            <Text style={styles.shareFooterText}>
-              Présentez ce QR code à l'entrée
-            </Text>
-          </View>
-        </View>
-      </ViewShot>
-    </ScrollView>
+          <View style={{ height: spacing.xl }} />
+        </ScrollView>
+      </View>
+    </SafeAreaView>
   );
 };
 
+// Reusable info row component
+const InfoRow = ({ icon, label, value, isPlate }: { icon: string; label: string; value: string; isPlate?: boolean }) => (
+  <View style={infoStyles.row}>
+    <View style={infoStyles.labelRow}>
+      <Ionicons name={`${icon}-outline` as any} size={16} color={colors.neutral[400]} />
+      <Text style={infoStyles.label}>{label}</Text>
+    </View>
+    {isPlate ? (
+      <View style={infoStyles.plateBadge}>
+        <Text style={infoStyles.plateText}>{value}</Text>
+      </View>
+    ) : (
+      <Text style={infoStyles.value}>{value}</Text>
+    )}
+  </View>
+);
+
+const infoStyles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.neutral[100],
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  label: {
+    fontSize: typography.fontSize.sm,
+    color: colors.text.secondary,
+  },
+  value: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  plateBadge: {
+    backgroundColor: colors.primary[50],
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.primary[200],
+  },
+  plateText: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.primary[600],
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    letterSpacing: 1,
+  },
+});
+
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1B3A5C',
+  },
   container: {
     flex: 1,
-    backgroundColor: '#050815', // Fond spatial très sombre
+    backgroundColor: colors.gray[50],
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: colors.background.primary,
+    backgroundColor: colors.gray[50],
+    gap: spacing.md,
   },
   loadingText: {
-    marginTop: spacing.md,
     fontSize: typography.fontSize.base,
     color: colors.text.secondary,
   },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: spacing.xl,
-    backgroundColor: colors.background.primary,
-  },
   errorTitle: {
-    fontSize: typography.fontSize.xl,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.text.primary,
-    marginBottom: spacing.lg,
+    fontSize: typography.fontSize.lg,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.text.secondary,
   },
-
-  // ========== STYLES FUTURISTES POUR QR CODE ==========
-  futuristicQrSection: {
-    marginHorizontal: spacing.md,
-    marginVertical: spacing.lg,
-    borderRadius: 24,
-    overflow: 'hidden',
-    shadowColor: '#00F5FF',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    elevation: 12,
-  },
-  cosmicBackground: {
-    padding: spacing.xl,
-    paddingVertical: spacing['2xl'],
-  },
-
-  // Grille cyberpunk
-  gridOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    opacity: 0.1,
-  },
-  gridLineH: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 1,
-    backgroundColor: '#00F5FF',
-  },
-  gridLineV: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 1,
-    backgroundColor: '#00F5FF',
-  },
-
-  // Cercles orbitaux
-  orbitalRing1: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    width: 320,
-    height: 320,
-    marginLeft: -160,
-    marginTop: -160,
-    borderRadius: 160,
-    borderWidth: 1,
-    borderColor: '#00F5FF30',
-    borderStyle: 'dashed',
-  },
-  orbitalRing2: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    width: 380,
-    height: 380,
-    marginLeft: -190,
-    marginTop: -190,
-    borderRadius: 190,
-    borderWidth: 1,
-    borderColor: '#FF00FF20',
-    borderStyle: 'dashed',
-  },
-
-  // Header holographique
-  holographicHeader: {
-    alignItems: 'center',
-    marginBottom: spacing.xl,
-    zIndex: 10,
-  },
-  holographicTitleGradient: {
+  backBtnAlt: {
+    marginTop: spacing.md,
+    backgroundColor: colors.primary[500],
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
-    borderRadius: 8,
+    borderRadius: 12,
   },
-  holographicTitle: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: '#0A0E27',
-    letterSpacing: 2,
-    textAlign: 'center',
-    textTransform: 'uppercase',
+  backBtnAltText: {
+    color: '#FFFFFF',
+    fontWeight: typography.fontWeight.semibold,
   },
-  scanIndicator: {
+  gradientHeader: {
+    paddingTop: 16,
+    paddingBottom: 20,
+    paddingHorizontal: spacing.lg,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+  },
+  headerContent: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: typography.fontSize.xl,
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+  },
+  placeholder: {
+    width: 40,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  content: {
+    padding: spacing.lg,
+  },
+
+  // Status badge
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    marginBottom: spacing.lg,
+  },
+  statusText: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+  },
+
+  // Access code card
+  codeCard: {
+    backgroundColor: colors.white,
+    borderRadius: 16,
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  codeLabel: {
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.neutral[400],
+    letterSpacing: 1,
+    marginBottom: 4,
+  },
+  codeTitle: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.text.secondary,
+    marginBottom: spacing.md,
+  },
+  codeBox: {
+    width: '100%',
+    backgroundColor: colors.primary[50],
+    borderWidth: 2,
+    borderColor: colors.primary[200],
+    borderRadius: 12,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    borderStyle: 'dashed',
+  },
+  codeValue: {
+    fontSize: 32,
+    fontWeight: '900' as any,
+    color: colors.primary[700],
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    letterSpacing: 4,
+  },
+  copyHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     marginTop: spacing.sm,
+  },
+  copyHintText: {
+    fontSize: typography.fontSize.xs,
+    color: colors.primary[500],
+    fontWeight: typography.fontWeight.medium,
+  },
+
+  // Cards
+  card: {
+    backgroundColor: colors.white,
+    borderRadius: 16,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-  },
-  scanText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#00FF00',
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-  },
-
-  // Container QR holographique
-  qrHologramContainer: {
-    alignSelf: 'center',
-    width: 280,
-    height: 280,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginVertical: spacing.xl,
-    position: 'relative',
-  },
-
-  // Coins futuristes
-  cornerTL: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: 40,
-    height: 40,
-    borderTopWidth: 3,
-    borderLeftWidth: 3,
-    borderColor: '#00F5FF',
-    borderTopLeftRadius: 4,
-  },
-  cornerTR: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    width: 40,
-    height: 40,
-    borderTopWidth: 3,
-    borderRightWidth: 3,
-    borderColor: '#00F5FF',
-    borderTopRightRadius: 4,
-  },
-  cornerBL: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    width: 40,
-    height: 40,
-    borderBottomWidth: 3,
-    borderLeftWidth: 3,
-    borderColor: '#00F5FF',
-    borderBottomLeftRadius: 4,
-  },
-  cornerBR: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 40,
-    height: 40,
-    borderBottomWidth: 3,
-    borderRightWidth: 3,
-    borderColor: '#00F5FF',
-    borderBottomRightRadius: 4,
-  },
-
-  // Lueur néon
-  neonGlow: {
-    position: 'absolute',
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    backgroundColor: '#00F5FF',
-    shadowColor: '#00F5FF',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 30,
-  },
-
-  // QR Code wrapper
-  qrCodeWrapper: {
-    borderRadius: 16,
-    overflow: 'hidden',
-    shadowColor: '#00F5FF',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 20,
-    elevation: 10,
-  },
-  qrGradientBg: {
-    padding: spacing.md,
-    borderRadius: 16,
-  },
-
-  // Ligne de scan
-  scanLine: {
-    position: 'absolute',
-    width: '100%',
-    height: 2,
-    backgroundColor: '#00FF00',
-    shadowColor: '#00FF00',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 1,
-    shadowRadius: 8,
-  },
-
-  // Données hexadécimales
-  hexDataOverlay: {
-    position: 'absolute',
-    bottom: -30,
-    right: 0,
-  },
-  hexText: {
-    fontSize: 10,
-    fontFamily: 'monospace',
-    color: '#00F5FF',
-    opacity: 0.6,
-    letterSpacing: 2,
-  },
-
-  // Container PIN futuriste
-  pinContainer: {
-    alignItems: 'center',
-    marginTop: spacing.lg,
-    marginBottom: spacing.xl,
-  },
-  pinLabel: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#00F5FF',
-    letterSpacing: 3,
     marginBottom: spacing.md,
-    textTransform: 'uppercase',
-  },
-  pinCodeBox: {
-    width: '100%',
-    borderRadius: 12,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: '#00F5FF50',
-  },
-  pinGradient: {
-    paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.xl,
-    alignItems: 'center',
-  },
-  pinCode: {
-    fontSize: 36,
-    fontWeight: '900',
-    color: '#00F5FF',
-    fontFamily: 'monospace',
-    letterSpacing: 8,
-    textShadowColor: '#00F5FF',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 10,
-  },
-  pinCopyHint: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#00F5FF80',
-    marginTop: spacing.sm,
-    letterSpacing: 2,
-  },
-
-  // Instructions panel
-  instructionsPanel: {
-    backgroundColor: '#FFFFFF08',
-    borderRadius: 12,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: '#00F5FF30',
-    marginBottom: spacing.lg,
-  },
-  instructionLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.sm,
-  },
-  instructionIcon: {
-    fontSize: 14,
-    color: '#00F5FF',
-    marginRight: spacing.md,
-    fontWeight: 'bold',
-  },
-  instructionText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#FFFFFF',
-    letterSpacing: 1,
-    opacity: 0.9,
-  },
-
-  // Indicateur de validité
-  validityIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.md,
-    backgroundColor: '#00FF0015',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#00FF0030',
-  },
-  validityDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#00FF00',
-    marginRight: spacing.sm,
-    shadowColor: '#00FF00',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 1,
-    shadowRadius: 6,
-  },
-  validityText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#00FF00',
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-  },
-  // ========== FIN STYLES FUTURISTES QR CODE ==========
-
-  // ========== HEADER SPATIAL ==========
-  spatialHeader: {
-    paddingTop: 60,
-    paddingBottom: spacing.xl,
-    paddingHorizontal: spacing.lg,
-    position: 'relative',
-  },
-  headerGrid: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 120,
-    opacity: 0.15,
-  },
-  headerGridLine: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 1,
-    backgroundColor: '#00F5FF',
-  },
-
-  // Bouton Retour
-  backButton: {
-    position: 'absolute',
-    top: 50,
-    left: spacing.lg,
-    zIndex: 20,
-    borderRadius: 10,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#00F5FF50',
-  },
-  backButtonGradient: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  missionHeader: {
-    zIndex: 10,
-  },
-  missionCode: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#00F5FF70',
-    letterSpacing: 2,
-    marginBottom: spacing.md,
-    textTransform: 'uppercase',
-  },
-  statusContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  statusGradient: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: 6,
-  },
-  statusLabel: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#0A0E27',
-    letterSpacing: 2,
-  },
-  statusValueBox: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF10',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#00F5FF30',
-  },
-  statusDotPulse: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#00FF00',
-    marginRight: spacing.sm,
-    shadowColor: '#00FF00',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 1,
-    shadowRadius: 4,
-  },
-  statusValue: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 1.5,
-  },
-
-  // ========== DATA PANEL ==========
-  dataPanel: {
-    marginHorizontal: spacing.md,
-    marginVertical: spacing.lg,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#00F5FF30',
-    overflow: 'hidden',
-    backgroundColor: '#0A0E2710',
-  },
-  dataPanelGradient: {
-    padding: spacing.lg,
-  },
-  panelHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-    gap: spacing.md,
-  },
-  panelHeaderLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#00F5FF50',
-  },
-  panelTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#00F5FF',
-    letterSpacing: 0.5,
-  },
-  dataMatrix: {
-    gap: spacing.md,
-  },
-  dataRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: spacing.sm,
+    paddingBottom: spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: '#00F5FF15',
+    borderBottomColor: colors.neutral[100],
   },
-  dataLabel: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
+  cardTitle: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.text.primary,
   },
-  dataIcon: {
-    fontSize: 16,
-  },
-  dataKey: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#00F5FF',
-    letterSpacing: 0,
-  },
-  dataValue: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
-  },
-  techFont: {
-    fontFamily: 'monospace',
-  },
-  plateContainer: {
-    backgroundColor: '#00F5FF15',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#00F5FF50',
-  },
-  plateValue: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: '#00F5FF',
-    fontFamily: 'monospace',
-    letterSpacing: 2,
-  },
-  dataDivider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginVertical: spacing.md,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#00F5FF30',
-  },
-  dividerText: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#00F5FF60',
-    letterSpacing: 1.5,
-  },
-  notesBox: {
-    backgroundColor: '#FFFFFF08',
-    padding: spacing.md,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#00F5FF20',
-  },
-  notesContent: {
-    fontSize: 12,
-    color: '#FFFFFF90',
-    lineHeight: 18,
+  notesText: {
+    fontSize: typography.fontSize.sm,
+    color: colors.text.secondary,
+    lineHeight: 20,
     fontStyle: 'italic',
   },
 
-  // ========== SHARE PANEL ==========
-  sharePanel: {
-    marginHorizontal: spacing.md,
-    marginVertical: spacing.lg,
-    padding: spacing.lg,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#00F5FF30',
-    backgroundColor: '#0A0E2710',
-  },
-  sharePanelHeader: {
+  // Share row
+  shareRow: {
     flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingTop: spacing.sm,
+  },
+  shareButton: {
     alignItems: 'center',
-    marginBottom: spacing.lg,
+    gap: 8,
+  },
+  shareIconCircle: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  shareLabel: {
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.text.secondary,
+  },
+
+  // Actions
+  actionsSection: {
     gap: spacing.sm,
+    marginTop: spacing.sm,
   },
-  shareHeaderLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#00F5FF50',
-  },
-  sharePanelTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#00F5FF',
-    letterSpacing: 0.5,
-  },
-  transmissionGrid: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  transmissionButton: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#00F5FF50',
-    overflow: 'hidden',
-  },
-  transmissionGradient: {
-    padding: spacing.lg,
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  transmissionIcon: {
-    fontSize: 24,
-    color: '#00F5FF',
-    marginBottom: spacing.xs,
-  },
-  transmissionLabel: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#00F5FF',
-    letterSpacing: 0.5,
-  },
-  transmissionSub: {
-    fontSize: 10,
-    fontWeight: '500',
-    color: '#00F5FF80',
-    letterSpacing: 0,
-  },
-
-  // ========== COMMAND PANEL (ACTION CARDS) ==========
-  commandPanel: {
-    marginHorizontal: spacing.md,
-    marginVertical: spacing.lg,
-    gap: spacing.lg,
-  },
-
-  // Action Card Container
-  actionCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#00F5FF30',
-    overflow: 'hidden',
-    backgroundColor: '#0A0E2710',
-  },
-  actionCardGradient: {
-    padding: spacing.lg,
-  },
-
-  // Action Header
-  actionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.md,
-    gap: spacing.sm,
-  },
-  actionHeaderLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#00F5FF50',
-  },
-  actionTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#00F5FF',
-    letterSpacing: 0.5,
-  },
-  actionTitleDanger: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#FF4444',
-    letterSpacing: 0.5,
-  },
-
-  // Action Button
   actionButton: {
-    borderRadius: 12,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  extendButton: {
-    borderColor: '#00F5FF50',
-  },
-  cancelButton: {
-    borderColor: '#FF444450',
-  },
-  actionButtonDisabled: {
-    opacity: 0.6,
-  },
-  actionButtonGradient: {
-    padding: spacing.xl,
-    alignItems: 'center',
-  },
-  actionButtonContent: {
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-
-  // Action Labels
-  actionLabel: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#00F5FF',
-    letterSpacing: 0.5,
-    textAlign: 'center',
-  },
-  actionLabelDanger: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#FF4444',
-    letterSpacing: 0.5,
-    textAlign: 'center',
-  },
-  actionLabelDisabled: {
-    color: '#64748B',
-  },
-  actionSubLabel: {
-    fontSize: 10,
-    fontWeight: '500',
-    color: '#00F5FF80',
-    letterSpacing: 0,
-  },
-  actionSubLabelDanger: {
-    fontSize: 10,
-    fontWeight: '500',
-    color: '#FF444480',
-    letterSpacing: 0,
-  },
-  actionSubLabelDisabled: {
-    color: '#64748B80',
-  },
-
-  bottomSpacer: {
-    height: spacing.xl,
-  },
-
-  // ========== SHARE VIEW (cachée, capturée par ViewShot) ==========
-  shareView: {
-    position: 'absolute',
-    left: -10000, // Cachée hors écran
-    top: 0,
-  },
-  shareCard: {
-    width: 350,
-    backgroundColor: '#FFFFFF',
-    padding: 20,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: '#10b981',
-  },
-  shareHeader: {
-    alignItems: 'center',
-    marginBottom: 20,
-    borderBottomWidth: 2,
-    borderBottomColor: '#10b981',
-    paddingBottom: 15,
-  },
-  shareTitle: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: '#10b981',
-    marginBottom: 5,
-  },
-  shareSubtitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  shareQrContainer: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 20,
-    backgroundColor: '#f8fafc',
+    gap: 8,
+    paddingVertical: 14,
     borderRadius: 12,
-    marginBottom: 20,
+    borderWidth: 2,
   },
-  shareCodeSection: {
-    alignItems: 'center',
-    backgroundColor: '#10b98110',
-    padding: 15,
-    borderRadius: 10,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#10b981',
+  extendButton: {
+    backgroundColor: colors.primary[50],
+    borderColor: colors.primary[200],
   },
-  shareCodeLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#64748b',
-    marginBottom: 5,
+  cancelActionButton: {
+    backgroundColor: colors.error[50],
+    borderColor: colors.error[200],
   },
-  shareCodeValue: {
-    fontSize: 28,
-    fontWeight: '900',
-    color: '#10b981',
-    fontFamily: 'monospace',
-    letterSpacing: 3,
+  actionDisabled: {
+    opacity: 0.5,
   },
-  shareInfoSection: {
-    marginBottom: 20,
+  extendText: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.primary[600],
   },
-  shareInfoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
-  },
-  shareInfoLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  shareInfoValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1e293b',
-  },
-  shareFooter: {
-    alignItems: 'center',
-    paddingTop: 15,
-    borderTopWidth: 2,
-    borderTopColor: '#10b981',
-  },
-  shareFooterText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748b',
-    textAlign: 'center',
+  cancelText: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.error[600],
   },
 });

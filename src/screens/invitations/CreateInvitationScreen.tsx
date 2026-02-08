@@ -2,21 +2,27 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
   Platform,
-  Alert,
   SafeAreaView,
   ActivityIndicator,
+  Switch,
 } from 'react-native';
+import { showAlert } from '@/utils/alert';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { Input, Button, Card } from '@/components/common';
 import { colors, typography, spacing } from '@/theme';
-import { useInvitations } from '@/hooks';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import { useInvitations, useTranslation } from '@/hooks';
+import { VisitorType } from '@/types/invitation.types';
+let DateTimePicker: any = null;
+if (Platform.OS !== 'web') {
+  DateTimePicker = require('@react-native-community/datetimepicker').default;
+}
 import {
   validatePhone,
   validateEmail,
@@ -32,6 +38,8 @@ interface FormData {
   phone: string;
   email: string;
   plateNumber: string;
+  visitorType: VisitorType;
+  parkingRequired: boolean;
   visitDate: Date;
   visitTimeStart: string;
   visitTimeEnd: string;
@@ -42,6 +50,7 @@ interface FormData {
 export const CreateInvitationScreen = () => {
   const navigation = useNavigation();
   const { createInvitationAsync, isCreating } = useInvitations();
+  const { t } = useTranslation();
 
   // Form state
   const [formData, setFormData] = useState<FormData>({
@@ -49,6 +58,8 @@ export const CreateInvitationScreen = () => {
     phone: '',
     email: '',
     plateNumber: '',
+    visitorType: VisitorType.GUEST,
+    parkingRequired: false,
     visitDate: new Date(),
     visitTimeStart: '09:00',
     visitTimeEnd: '17:00',
@@ -106,7 +117,7 @@ export const CreateInvitationScreen = () => {
     const visitDate = new Date(formData.visitDate);
     visitDate.setHours(0, 0, 0, 0);
     if (visitDate < today) {
-      newErrors.visitDate = 'La date doit être aujourd\'hui ou dans le futur';
+      newErrors.visitDate = t('invitations.dateMustBeFuture');
     }
 
     setErrors(newErrors);
@@ -115,10 +126,10 @@ export const CreateInvitationScreen = () => {
 
   const handleSubmit = async () => {
     if (!validateForm()) {
-      Alert.alert(
-        '❌ Error de validation',
-        'Please correct the errors in the form before continuing.',
-        [{ text: 'OK' }]
+      showAlert(
+        t('invitations.validationError'),
+        t('invitations.correctErrors'),
+        [{ text: t('common.ok') }]
       );
       return;
     }
@@ -137,30 +148,32 @@ export const CreateInvitationScreen = () => {
         name: sanitizeInput(formData.visitorName.trim()),
         phone: formData.phone.trim(),
         plateNumber: formData.plateNumber.trim() ? formData.plateNumber.toUpperCase().trim() : undefined,
+        visitorType: formData.visitorType,
+        parkingRequired: formData.parkingRequired,
         expectedArrival: expectedArrival,
         expectedDuration: parseInt(formData.expectedDuration) || 4,
         notes: sanitizedNotes,
-      });
+      } as any);
 
       // Success - Afficher message et retourner
-      Alert.alert(
-        '✅ Invitation created',
-        `${formData.visitorName} was invited successfully!`,
+      showAlert(
+        t('invitations.created'),
+        t('invitations.invitedSuccess', { name: formData.visitorName }),
         [
           {
-            text: 'OK',
+            text: t('common.ok'),
             onPress: () => navigation.goBack(),
           },
         ]
       );
     } catch (error: any) {
       // Error - Afficher message détaillé
-      const errorMessage = error?.message || error?.error || 'An error occurred lors de la création de l\'invitation';
+      const errorMessage = error?.message || error?.error || t('invitations.createError');
 
-      Alert.alert(
-        '❌ Error',
+      showAlert(
+        t('common.error'),
         errorMessage,
-        [{ text: 'OK' }]
+        [{ text: t('common.ok') }]
       );
     }
   };
@@ -190,21 +203,27 @@ export const CreateInvitationScreen = () => {
     }
   };
 
+  const visitorTypes = [
+    { value: VisitorType.GUEST, label: t('invitations.guest'), icon: 'person-outline' as const },
+    { value: VisitorType.FAMILY, label: t('invitations.family'), icon: 'people-outline' as const },
+    { value: VisitorType.SERVICE, label: t('invitations.service'), icon: 'construct-outline' as const },
+  ];
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
-        {/* Green Gradient Header */}
+        {/* Header */}
         <LinearGradient
-          colors={[colors.primary[600], colors.primary[500], colors.primary[400]]}
+          colors={['#1B3A5C', '#234B73', '#2C5C8A']}
           style={styles.gradientHeader}
           start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+          end={{ x: 0, y: 1 }}
         >
           <View style={styles.headerContent}>
             <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
               <Ionicons name="arrow-back" size={24} color="#ffffff" />
             </TouchableOpacity>
-            <Text style={styles.title}>New Invitation</Text>
+            <Text style={styles.title}>{t('invitations.newInvitation')}</Text>
             <View style={styles.placeholder} />
           </View>
         </LinearGradient>
@@ -215,187 +234,282 @@ export const CreateInvitationScreen = () => {
             <View style={styles.loadingOverlay}>
               <View style={styles.loadingCard}>
                 <ActivityIndicator size="large" color={colors.primary[500]} />
-                <Text style={styles.loadingText}>Creating invitation...</Text>
+                <Text style={styles.loadingText}>{t('invitations.creatingText')}</Text>
               </View>
             </View>
           )}
 
+          {/* Visitor Information */}
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Visitor information</Text>
+            <Text style={styles.sectionTitle}>{t('invitations.visitorInfo')}</Text>
 
-        <Input
-          label="Visitor name *"
-          value={formData.visitorName}
-          onChangeText={(text) => setFormData({ ...formData, visitorName: text })}
-          placeholder="Jean Dupont"
-          error={errors.visitorName}
-          autoCapitalize="words"
-          editable={!isCreating}
-        />
+            <Input
+              label={t('invitations.visitorName')}
+              value={formData.visitorName}
+              onChangeText={(text) => setFormData({ ...formData, visitorName: text })}
+              placeholder="Jean Dupont"
+              error={errors.visitorName}
+              autoCapitalize="words"
+              editable={!isCreating}
+            />
 
-        <Input
-          label="Phone *"
-          value={formData.phone}
-          onChangeText={(text) => setFormData({ ...formData, phone: text })}
-          placeholder="+33 6 12 34 56 78"
-          error={errors.phone}
-          keyboardType="phone-pad"
-          editable={!isCreating}
-        />
+            <Input
+              label={t('invitations.phone')}
+              value={formData.phone}
+              onChangeText={(text) => setFormData({ ...formData, phone: text })}
+              placeholder="+221 77 123 45 67"
+              error={errors.phone}
+              keyboardType="phone-pad"
+              editable={!isCreating}
+            />
 
-        <Input
-          label="Email (optional)"
-          value={formData.email}
-          onChangeText={(text) => setFormData({ ...formData, email: text })}
-          placeholder="jean.dupont@example.com"
-          error={errors.email}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          editable={!isCreating}
-        />
+            <Input
+              label={t('invitations.email')}
+              value={formData.email}
+              onChangeText={(text) => setFormData({ ...formData, email: text })}
+              placeholder="jean.dupont@example.com"
+              error={errors.email}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              editable={!isCreating}
+            />
 
-        <Input
-          label="License plate (optional)"
-          value={formData.plateNumber}
-          onChangeText={(text) => setFormData({ ...formData, plateNumber: text.toUpperCase() })}
-          placeholder="AB-123-CD"
-          error={errors.plateNumber}
-          autoCapitalize="characters"
-          editable={!isCreating}
-        />
+            <Input
+              label={t('invitations.licensePlate')}
+              value={formData.plateNumber}
+              onChangeText={(text) => setFormData({ ...formData, plateNumber: text.toUpperCase() })}
+              placeholder="DK 1234 AA"
+              error={errors.plateNumber}
+              autoCapitalize="characters"
+              editable={!isCreating}
+            />
+
+            {/* Visitor Type Selector */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>{t('invitations.visitorType')}</Text>
+              <View style={styles.typeRow}>
+                {visitorTypes.map((type) => {
+                  const isSelected = formData.visitorType === type.value;
+                  return (
+                    <TouchableOpacity
+                      key={type.value}
+                      style={[styles.typePill, isSelected && styles.typePillActive]}
+                      onPress={() => setFormData({ ...formData, visitorType: type.value })}
+                      disabled={isCreating}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons
+                        name={type.icon}
+                        size={16}
+                        color={isSelected ? '#FFFFFF' : colors.primary[500]}
+                      />
+                      <Text style={[styles.typePillText, isSelected && styles.typePillTextActive]}>
+                        {type.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
           </Card>
 
+          {/* Visit Date & Time */}
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Visit date and time</Text>
+            <Text style={styles.sectionTitle}>{t('invitations.visitDateTime')}</Text>
 
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Visit date *</Text>
-          <TouchableOpacity
-            style={styles.dateButton}
-            onPress={() => setShowDatePicker(true)}
-            disabled={isCreating}
-          >
-            <Text style={styles.dateButtonText}>
-              {formData.visitDate.toLocaleDateString('fr-FR', {
-                weekday: 'long',
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-              })}
-            </Text>
-            <Ionicons name="calendar" size={20} color={colors.primary[600]} />
-          </TouchableOpacity>
-          {errors.visitDate && (
-            <Text style={styles.errorText}>{errors.visitDate}</Text>
-          )}
-        </View>
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>{t('invitations.visitDate')}</Text>
+              <TouchableOpacity
+                style={styles.dateButton}
+                onPress={() => setShowDatePicker(true)}
+                disabled={isCreating}
+              >
+                <Text style={styles.dateButtonText}>
+                  {formData.visitDate.toLocaleDateString('fr-FR', {
+                    weekday: 'long',
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                  })}
+                </Text>
+                <Ionicons name="calendar" size={20} color={colors.primary[600]} />
+              </TouchableOpacity>
+              {errors.visitDate && (
+                <Text style={styles.errorText}>{errors.visitDate}</Text>
+              )}
+            </View>
 
-        {showDatePicker && (
-          <DateTimePicker
-            value={formData.visitDate}
-            mode="date"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={onDateChange}
-            minimumDate={new Date()}
-          />
-        )}
+            {showDatePicker && Platform.OS !== 'web' && DateTimePicker && (
+              <DateTimePicker
+                value={formData.visitDate}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                onChange={onDateChange}
+                minimumDate={new Date()}
+              />
+            )}
+            {Platform.OS === 'web' && (
+              <TextInput
+                style={styles.webDateInput}
+                value={formData.visitDate.toISOString().split('T')[0]}
+                onChangeText={(text) => {
+                  const date = new Date(text);
+                  if (!isNaN(date.getTime())) {
+                    setFormData({ ...formData, visitDate: date });
+                  }
+                }}
+                placeholder="YYYY-MM-DD"
+              />
+            )}
 
-        <View style={styles.timeRow}>
-          <View style={styles.timeInput}>
-            <Text style={styles.label}>Start time *</Text>
-            <TouchableOpacity
-              style={styles.timeButton}
-              onPress={() => setShowStartTimePicker(true)}
-              disabled={isCreating}
-            >
-              <Text style={styles.timeButtonText}>{formData.visitTimeStart}</Text>
-            </TouchableOpacity>
-          </View>
+            <View style={styles.timeRow}>
+              <View style={styles.timeInput}>
+                <Text style={styles.label}>{t('invitations.startTime')}</Text>
+                {Platform.OS === 'web' ? (
+                  <TextInput
+                    style={[styles.timeButton, styles.webTimeInput]}
+                    value={formData.visitTimeStart}
+                    onChangeText={(text) => setFormData({ ...formData, visitTimeStart: text })}
+                    placeholder="09:00"
+                    editable={!isCreating}
+                  />
+                ) : (
+                  <TouchableOpacity
+                    style={styles.timeButton}
+                    onPress={() => setShowStartTimePicker(true)}
+                    disabled={isCreating}
+                  >
+                    <Text style={styles.timeButtonText}>{formData.visitTimeStart}</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
 
-          <View style={styles.timeInput}>
-            <Text style={styles.label}>End time *</Text>
-            <TouchableOpacity
-              style={styles.timeButton}
-              onPress={() => setShowEndTimePicker(true)}
-              disabled={isCreating}
-            >
-              <Text style={styles.timeButtonText}>{formData.visitTimeEnd}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+              <View style={styles.timeInput}>
+                <Text style={styles.label}>{t('invitations.endTime')}</Text>
+                {Platform.OS === 'web' ? (
+                  <TextInput
+                    style={[styles.timeButton, styles.webTimeInput]}
+                    value={formData.visitTimeEnd}
+                    onChangeText={(text) => setFormData({ ...formData, visitTimeEnd: text })}
+                    placeholder="17:00"
+                    editable={!isCreating}
+                  />
+                ) : (
+                  <TouchableOpacity
+                    style={styles.timeButton}
+                    onPress={() => setShowEndTimePicker(true)}
+                    disabled={isCreating}
+                  >
+                    <Text style={styles.timeButtonText}>{formData.visitTimeEnd}</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
 
-        {showStartTimePicker && (
-          <DateTimePicker
-            value={new Date(`2000-01-01T${formData.visitTimeStart}`)}
-            mode="time"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={onStartTimeChange}
-            is24Hour={true}
-          />
-        )}
+            {showStartTimePicker && Platform.OS !== 'web' && DateTimePicker && (
+              <DateTimePicker
+                value={new Date(`2000-01-01T${formData.visitTimeStart}`)}
+                mode="time"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                onChange={onStartTimeChange}
+                is24Hour={true}
+              />
+            )}
 
-        {showEndTimePicker && (
-          <DateTimePicker
-            value={new Date(`2000-01-01T${formData.visitTimeEnd}`)}
-            mode="time"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={onEndTimeChange}
-            is24Hour={true}
-          />
-        )}
+            {showEndTimePicker && Platform.OS !== 'web' && DateTimePicker && (
+              <DateTimePicker
+                value={new Date(`2000-01-01T${formData.visitTimeEnd}`)}
+                mode="time"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                onChange={onEndTimeChange}
+                is24Hour={true}
+              />
+            )}
 
-        <Input
-          label="Allowed duration (hours) *"
-          value={formData.expectedDuration}
-          onChangeText={(text) => setFormData({ ...formData, expectedDuration: text })}
-          placeholder="4"
-          error={errors.expectedDuration}
-          keyboardType="numeric"
-          editable={!isCreating}
-        />
+            <Input
+              label={t('invitations.allowedDuration')}
+              value={formData.expectedDuration}
+              onChangeText={(text) => setFormData({ ...formData, expectedDuration: text })}
+              placeholder="4"
+              error={errors.expectedDuration}
+              keyboardType="numeric"
+              editable={!isCreating}
+            />
           </Card>
 
+          {/* Parking Required */}
           <Card style={styles.card}>
-            <Text style={styles.sectionTitle}>Additional information</Text>
+            <View style={styles.parkingRow}>
+              <View style={styles.parkingLeft}>
+                <Ionicons name="car" size={20} color={colors.primary[500]} />
+                <Text style={styles.parkingLabel}>{t('invitations.parkingRequired')}</Text>
+              </View>
+              <View style={styles.parkingToggle}>
+                <Text style={[
+                  styles.parkingToggleLabel,
+                  !formData.parkingRequired && styles.parkingToggleLabelActive,
+                ]}>
+                  {t('invitations.parkingNo')}
+                </Text>
+                <Switch
+                  value={formData.parkingRequired}
+                  onValueChange={(value) => setFormData({ ...formData, parkingRequired: value })}
+                  trackColor={{ false: colors.neutral[200], true: colors.primary[300] }}
+                  thumbColor={formData.parkingRequired ? colors.primary[500] : colors.neutral[400]}
+                  disabled={isCreating}
+                />
+                <Text style={[
+                  styles.parkingToggleLabel,
+                  formData.parkingRequired && styles.parkingToggleLabelActive,
+                ]}>
+                  {t('invitations.parkingYes')}
+                </Text>
+              </View>
+            </View>
+          </Card>
 
-        <Input
-          label="Notes (optional)"
-          value={formData.notes}
-          onChangeText={(text) => setFormData({ ...formData, notes: text })}
-          placeholder="Informations additionnelles..."
-          multiline
-          numberOfLines={4}
-          style={styles.notesInput}
-          editable={!isCreating}
-        />
+          {/* Additional Information */}
+          <Card style={styles.card}>
+            <Text style={styles.sectionTitle}>{t('invitations.additionalInfo')}</Text>
+
+            <Input
+              label={t('invitations.notes')}
+              value={formData.notes}
+              onChangeText={(text) => setFormData({ ...formData, notes: text })}
+              placeholder="..."
+              multiline
+              numberOfLines={4}
+              style={styles.notesInput}
+              editable={!isCreating}
+            />
           </Card>
 
           <View style={styles.infoBox}>
             <Ionicons name="information-circle" size={20} color={colors.primary[600]} />
             <View style={styles.infoContent}>
-              <Text style={styles.infoTitle}>Information</Text>
+              <Text style={styles.infoTitle}>{t('common.info')}</Text>
               <Text style={styles.infoText}>
-                The visitor will receive an access code by SMS to enter the residence.
+                {t('invitations.infoMessage')}
               </Text>
             </View>
           </View>
 
           <View style={styles.footer}>
-        <Button
-          title="Cancel"
-          onPress={() => navigation.goBack()}
-          variant="outline"
-          style={[styles.cancelButton, styles.cancelButtonStyle]}
-          textStyle={styles.cancelButtonText}
-          disabled={isCreating}
-        />
-        <Button
-          title={isCreating ? 'Création en cours...' : 'Créer l\'invitation'}
-          onPress={handleSubmit}
-          disabled={isCreating}
-          loading={isCreating}
-          style={styles.submitButton}
-        />
+            <Button
+              title={t('invitations.cancelButton')}
+              onPress={() => navigation.goBack()}
+              variant="outline"
+              style={[styles.cancelButton, styles.cancelButtonStyle]}
+              textStyle={styles.cancelButtonText}
+              disabled={isCreating}
+            />
+            <Button
+              title={isCreating ? t('invitations.creatingText') : t('invitations.createButton')}
+              onPress={handleSubmit}
+              disabled={isCreating}
+              loading={isCreating}
+              style={styles.submitButton}
+            />
           </View>
         </ScrollView>
       </View>
@@ -406,23 +520,18 @@ export const CreateInvitationScreen = () => {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.primary[500],
+    backgroundColor: '#1B3A5C',
   },
   container: {
     flex: 1,
     backgroundColor: colors.gray[50],
   },
   gradientHeader: {
-    paddingTop: 50,
-    paddingBottom: 24,
+    paddingTop: 16,
+    paddingBottom: 20,
     paddingHorizontal: spacing.lg,
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
-    shadowColor: colors.primary[900],
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
   },
   headerContent: {
     flexDirection: 'row',
@@ -470,6 +579,69 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
     marginBottom: spacing.xs,
   },
+
+  // Visitor Type Selector
+  typeRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  typePill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: colors.primary[200],
+    backgroundColor: colors.primary[50],
+  },
+  typePillActive: {
+    backgroundColor: colors.primary[500],
+    borderColor: colors.primary[500],
+  },
+  typePillText: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.primary[500],
+  },
+  typePillTextActive: {
+    color: '#FFFFFF',
+  },
+
+  // Parking Toggle
+  parkingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  parkingLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  parkingLabel: {
+    fontSize: typography.fontSize.base,
+    fontWeight: typography.fontWeight.semibold,
+    color: colors.text.primary,
+  },
+  parkingToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  parkingToggleLabel: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.medium,
+    color: colors.neutral[400],
+  },
+  parkingToggleLabelActive: {
+    color: colors.primary[500],
+    fontWeight: typography.fontWeight.semibold,
+  },
+
   dateButton: {
     backgroundColor: colors.primary[50],
     borderWidth: 2,
@@ -592,5 +764,22 @@ const styles = StyleSheet.create({
     fontWeight: typography.fontWeight.semibold,
     color: colors.primary[700],
     textAlign: 'center',
+  },
+  webDateInput: {
+    backgroundColor: colors.primary[50],
+    borderWidth: 2,
+    borderColor: colors.primary[200],
+    borderRadius: 12,
+    padding: spacing.md,
+    fontSize: typography.fontSize.base,
+    color: colors.primary[700],
+    fontWeight: typography.fontWeight.semibold as any,
+  },
+  webTimeInput: {
+    fontSize: typography.fontSize['2xl'],
+    fontWeight: typography.fontWeight.bold as any,
+    color: colors.primary[700],
+    textAlign: 'center' as const,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
 });
