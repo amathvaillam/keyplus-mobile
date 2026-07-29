@@ -5,19 +5,30 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   SafeAreaView,
   ActivityIndicator,
   Platform,
   Animated,
 } from 'react-native';
-import { CameraView, Camera } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Input, Button, Card } from '@/components/common';
 import { colors, typography, spacing } from '@/theme';
 import { useSecurityCheck } from '@/hooks/useSecurityCheck';
+import { showAlert } from '@/utils/alert';
+import { USE_NATIVE_DRIVER } from '@/utils/animation';
 import type { VisitorInfo } from '@/repositories/SecurityCheckRepository';
+import { WebQRScanner } from '@/components/web/WebQRScanner';
+import { useTranslation } from '@/hooks';
+
+// Conditional camera import for native only
+let CameraView: any = null;
+let Camera: any = null;
+if (Platform.OS !== 'web') {
+  const cameraModule = require('expo-camera');
+  CameraView = cameraModule.CameraView;
+  Camera = cameraModule.Camera;
+}
 
 type InputMode = 'scan' | 'manual';
 
@@ -40,6 +51,8 @@ export default function SecurityCheckScreen() {
     resetCheckIn,
   } = useSecurityCheck();
 
+  const { t } = useTranslation();
+
   // Animations pour l'effet spatial/cyberpunk
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const glowAnim = useRef(new Animated.Value(0)).current;
@@ -54,12 +67,12 @@ export default function SecurityCheckScreen() {
         Animated.timing(pulseAnim, {
           toValue: 1.05,
           duration: 2000,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(pulseAnim, {
           toValue: 1,
           duration: 2000,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     ).start();
@@ -70,12 +83,12 @@ export default function SecurityCheckScreen() {
         Animated.timing(glowAnim, {
           toValue: 1,
           duration: 1500,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(glowAnim, {
           toValue: 0,
           duration: 1500,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     ).start();
@@ -85,7 +98,7 @@ export default function SecurityCheckScreen() {
       Animated.timing(rotateAnim, {
         toValue: 1,
         duration: 20000,
-        useNativeDriver: true,
+        useNativeDriver: USE_NATIVE_DRIVER,
       })
     ).start();
 
@@ -95,12 +108,12 @@ export default function SecurityCheckScreen() {
         Animated.timing(scanLineAnim, {
           toValue: 1,
           duration: 3000,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(scanLineAnim, {
           toValue: 0,
           duration: 0,
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     ).start();
@@ -109,15 +122,20 @@ export default function SecurityCheckScreen() {
   // Demander permission caméra
   useEffect(() => {
     (async () => {
-      const { status } = await Camera.requestCameraPermissionsAsync();
-      setHasPermission(status === 'granted');
+      if (Platform.OS === 'web') {
+        // On web, permission is requested when getUserMedia is called
+        setHasPermission(true);
+      } else {
+        const { status } = await Camera.requestCameraPermissionsAsync();
+        setHasPermission(status === 'granted');
+      }
     })();
   }, []);
 
   // Vérifier un code d'accès
   const verifyAccessCode = async (code: string) => {
     if (!code || code.length < 4) {
-      Alert.alert('Error', 'Le code d\'accès est invalide');
+      showAlert(t('common.error'), t('securityCheck.invalidCode'));
       return;
     }
 
@@ -131,8 +149,8 @@ export default function SecurityCheckScreen() {
         setPlateNumber(visitor.plateNumber);
       }
     } catch (error: any) {
-      const errorMessage = error?.message || error?.error || 'Code d\'accès invalide';
-      Alert.alert('❌ Error', errorMessage);
+      const errorMessage = error?.message || error?.error || t('securityCheck.invalidCode');
+      showAlert(t('common.error'), errorMessage);
       setScanned(false);
       setVerifiedVisitor(null);
       resetVerification();
@@ -154,12 +172,12 @@ export default function SecurityCheckScreen() {
   const handleCheckIn = async () => {
     // Validation plaque
     if (!plateNumber.trim()) {
-      setPlateError('La plaque d\'immatriculation est requise');
+      setPlateError(t('securityCheck.plateRequired'));
       return;
     }
 
     if (plateNumber.trim().length < 2) {
-      setPlateError('Format de plaque invalide');
+      setPlateError(t('securityCheck.invalidPlate'));
       return;
     }
 
@@ -172,17 +190,17 @@ export default function SecurityCheckScreen() {
       });
 
       // Success
-      let message = `${verifiedVisitor!.name} a été enregistré avec succès.`;
+      let message = t('securityCheck.checkInSuccess', { name: verifiedVisitor!.name });
       if (result && result.barrierOpened) {
-        message += `\n\n✅ Barrière ${result.barrier?.name || 'principale'} ouverte automatiquement.`;
+        message += `\n\n✅ ${t('securityCheck.barrierOpened', { barrier: result.barrier?.name || 'principale' })}`;
       }
 
-      Alert.alert(
-        '✅ Entrée validée',
+      showAlert(
+        t('securityCheck.entryValidated'),
         message,
         [
           {
-            text: 'OK',
+            text: t('common.ok'),
             onPress: () => {
               // Reset pour nouveau scan
               setVerifiedVisitor(null);
@@ -196,8 +214,8 @@ export default function SecurityCheckScreen() {
         ]
       );
     } catch (error: any) {
-      const errorMessage = error?.message || error?.error || 'Error lors de l\'enregistrement';
-      Alert.alert('❌ Error', errorMessage);
+      const errorMessage = error?.message || error?.error || t('securityCheck.checkInError');
+      showAlert(t('common.error'), errorMessage);
     }
   };
 
@@ -414,14 +432,21 @@ export default function SecurityCheckScreen() {
 
               {/* Camera Container with Futuristic Frame */}
               <View style={styles.cameraContainerSpatial}>
-                <CameraView
-                  style={styles.camera}
-                  facing="back"
-                  barcodeScannerSettings={{
-                    barcodeTypes: ['qr'],
-                  }}
-                  onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
-                />
+                {Platform.OS === 'web' ? (
+                  <WebQRScanner
+                    style={styles.camera}
+                    onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
+                  />
+                ) : (
+                  <CameraView
+                    style={styles.camera}
+                    facing="back"
+                    barcodeScannerSettings={{
+                      barcodeTypes: ['qr'],
+                    }}
+                    onBarcodeScanned={scanned ? undefined : handleBarCodeScanned}
+                  />
+                )}
 
                 {/* Futuristic Scanner Frame */}
                 <View style={styles.scannerOverlay}>

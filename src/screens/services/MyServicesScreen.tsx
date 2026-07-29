@@ -31,6 +31,12 @@ export const MyServicesScreen = () => {
           color: '#2563EB',
           bg: '#DBEAFE',
         };
+      case 'confirmed':
+        return {
+          label: t('services.statusConfirmed'),
+          color: '#0D9488',
+          bg: '#CCFBF1',
+        };
       case 'completed':
         return {
           label: t('services.statusCompleted'),
@@ -65,6 +71,11 @@ export const MyServicesScreen = () => {
       month: 'short',
       year: 'numeric',
     });
+  };
+
+  const formatTime = (dateStr: string) => {
+    const date = new Date(dateStr);
+    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
   };
 
   const currentBookings = activeTab === 'active' ? activeBookings : pastBookings;
@@ -145,11 +156,18 @@ export const MyServicesScreen = () => {
                         {formatDate(booking.scheduledDate)}
                       </Text>
                     </View>
+                    <View style={styles.detailRow}>
+                      <Ionicons name="time-outline" size={16} color={colors.neutral[400]} />
+                      <Text style={styles.detailText}>
+                        {formatTime(booking.scheduledDate)}
+                        {booking.endDate ? ` - ${formatTime(booking.endDate)}` : ''}
+                      </Text>
+                    </View>
                     {booking.amount != null && (
                       <View style={styles.detailRow}>
                         <Ionicons name="cash-outline" size={16} color={colors.neutral[400]} />
                         <Text style={styles.detailText}>
-                          ${booking.amount} {booking.currency}
+                          ${booking.amount.toFixed(2)} {booking.currency}
                         </Text>
                       </View>
                     )}

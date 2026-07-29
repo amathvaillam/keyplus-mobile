@@ -1,5 +1,5 @@
 export type ServiceCategory = 'cleaning' | 'home_repair' | 'delivery' | 'pet_care' | 'moving' | 'other';
-export type ServiceStatus = 'active' | 'completed' | 'cancelled' | 'pending';
+export type ServiceStatus = 'active' | 'completed' | 'cancelled' | 'pending' | 'confirmed';
 export type PricingType = 'fixed' | 'quote' | 'hourly';
 
 export interface Service {
@@ -13,6 +13,7 @@ export interface Service {
   reviewCount: number;
   pricingType: PricingType;
   price?: number;
+  minHours?: number;
   currency: string;
   availability: string;
 }
@@ -24,6 +25,7 @@ export interface BookedService {
   providerName: string;
   status: ServiceStatus;
   scheduledDate: string;
+  endDate?: string;
   completedDate?: string;
   amount?: number;
   currency: string;

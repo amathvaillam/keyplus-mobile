@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+
+  <!-- PWA Meta Tags -->
+  <meta name="theme-color" content="#1B3A5C" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KeyPlus" />
+  <meta name="description" content="Gestion de résidence - Parking, Véhicules, Invitations, Sécurité" />
+
+  <!-- Manifest & Icons -->
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+
+  <title>KeyPlus</title>
+
+  <style>
+    /* Base reset */
+    html, body, #root {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #FFFFFF;
+      -webkit-overflow-scrolling: touch;
+    }
+    #root {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Desktop: full width layout */
+    @media (min-width: 768px) {
+      body {
+        background-color: #FFFFFF;
+      }
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(27, 58, 92, 0.3);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(27, 58, 92, 0.5);
+    }
+
+    /* Cursor pointer on interactive elements */
+    button, [role="button"], a, input[type="submit"] {
+      cursor: pointer;
+    }
+
+    /* Smooth transitions */
+    input, textarea, select {
+      font-family: inherit;
+    }
+
+    /* Disable text selection on UI elements */
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    /* Focus styles for accessibility */
+    :focus-visible {
+      outline: 2px solid #1B3A5C;
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+</body>
+</html>

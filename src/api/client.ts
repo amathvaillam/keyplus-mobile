@@ -1,8 +1,9 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosError } from 'axios';
-import { Alert } from 'react-native';
+import { showAlert } from '../utils/alert';
 import { storageService } from '../services/storage.service';
 import { ApiResponse, ApiError } from '../types/api.types';
 import { authEvents } from '../utils/authEvents';
+import { t } from '../i18n';
 
 // Configuration de l'API
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
@@ -86,10 +87,10 @@ class ApiClient {
               authEvents.emitSessionExpired();
 
               // Afficher le message d'expiration de session
-              Alert.alert(
-                'Session expirée',
-                'Votre session a expiré. Veuillez vous reconnecter.',
-                [{ text: 'OK' }],
+              showAlert(
+                t('auth.sessionExpired'),
+                t('auth.sessionExpiredMessage'),
+                [{ text: t('common.ok') }],
                 { cancelable: false }
               );
             }
@@ -106,19 +107,35 @@ class ApiClient {
 
 
   /**
+   * Get user-friendly message based on HTTP status code
+   */
+  private getHttpStatusMessage(status: number): string {
+    switch (status) {
+      case 400: return t('common.badRequest');
+      case 401: return t('auth.incorrectCredentials');
+      case 403: return t('common.forbidden');
+      case 404: return t('common.notFound');
+      case 500:
+      case 502:
+      case 503: return t('common.serverError');
+      default: return t('common.unknownError');
+    }
+  }
+
+  /**
    * Normalize API errors
    */
   private normalizeError(error: AxiosError): ApiError {
     if (error.response) {
       // Error de réponse du serveur
       const errorData: any = error.response.data;
+      // Use API message if available, otherwise map HTTP status to user-friendly message
+      const rawMsg = errorData?.error || errorData?.message;
+      // Ensure message is always a string (API may return an object like {message, code, timestamp})
+      const apiMessage = typeof rawMsg === 'string' ? rawMsg : rawMsg?.message || rawMsg?.error;
       return {
         code: errorData?.code || 'SERVER_ERROR',
-        message:
-          errorData?.error || // L'API retourne le message dans 'error'
-          errorData?.message ||
-          error.message ||
-          'An error occurred',
+        message: (typeof apiMessage === 'string' ? apiMessage : null) || this.getHttpStatusMessage(error.response.status),
         statusCode: error.response.status,
         details: errorData?.details,
       };
@@ -126,14 +143,14 @@ class ApiClient {
       // Pas de réponse du serveur
       return {
         code: 'NETWORK_ERROR',
-        message: 'Impossible de contacter le serveur',
+        message: t('common.networkError'),
         details: error.message,
       };
     } else {
       // Error de configuration
       return {
         code: 'CLIENT_ERROR',
-        message: error.message || 'An error occurred',
+        message: t('common.unknownError'),
       };
     }
   }

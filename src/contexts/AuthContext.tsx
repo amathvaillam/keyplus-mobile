@@ -1,5 +1,6 @@
-import React, { createContext, useContext, ReactNode, useMemo } from 'react';
+import React, { createContext, useContext, ReactNode, useEffect } from 'react';
 import { useAuth as useAuthHook } from '../hooks/useAuth';
+import { socketService } from '../services/socket.service';
 import type { User } from '../types/auth.types';
 
 interface AuthContextType {
@@ -37,7 +38,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   console.log('[AuthProvider] Rendering');
   const auth = useAuthHook();
 
-  // Pas de useMemo - le useRef dans useAuth() devrait empêcher les re-renders inutiles
+  // Connecter le socket automatiquement quand l'utilisateur est authentifié
+  useEffect(() => {
+    if (auth.isAuthenticated) {
+      socketService.connect();
+    } else {
+      socketService.disconnect();
+    }
+  }, [auth.isAuthenticated]);
+
   return (
     <AuthContext.Provider value={auth}>
       {children}

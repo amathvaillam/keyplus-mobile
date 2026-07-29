@@ -29,7 +29,7 @@ const CATEGORIES: { key: ServiceCategory; icon: string; color: string; labelKey:
 
 export const ServicesScreen = () => {
   const navigation = useNavigation();
-  const { t } = useTranslation();
+  const { t, currentLanguage } = useTranslation();
   const {
     filteredServices,
     popularServices,
@@ -52,7 +52,8 @@ export const ServicesScreen = () => {
       return `${t('services.from')} $${service.price}`;
     }
     if (service.pricingType === 'hourly' && service.price != null) {
-      return `$${service.price}${t('services.perHour')}`;
+      const base = `$${service.price}${t('services.perHour')}`;
+      return service.minHours ? `${base} (min. ${service.minHours}h)` : base;
     }
     return t('services.getQuote');
   };
@@ -74,6 +75,16 @@ export const ServicesScreen = () => {
               <Ionicons name="storefront-outline" size={24} color="#FFFFFF" />
               <Text style={styles.headerTitle}>{t('services.title')}</Text>
             </View>
+            <TouchableOpacity
+              style={styles.myBookingsBtn}
+              onPress={() => navigation.navigate('MyServices' as never)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="receipt-outline" size={14} color="#FFFFFF" />
+              <Text style={styles.myBookingsBtnText}>
+                {currentLanguage === 'fr' ? 'Mes réservations' : 'My bookings'}
+              </Text>
+            </TouchableOpacity>
           </View>
         </LinearGradient>
 
@@ -218,6 +229,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitleLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  myBookingsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  myBookingsBtnText: {
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+  },
   headerTitle: {
     fontSize: typography.fontSize['2xl'],
     fontWeight: typography.fontWeight.bold,

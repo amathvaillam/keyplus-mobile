@@ -7,12 +7,12 @@ import {
   TouchableOpacity,
   SafeAreaView,
   Switch,
-  Alert,
 } from 'react-native';
+import { showAlert } from '@/utils/alert';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors, typography, spacing } from '@/theme';
-import { useBiometric } from '@/hooks';
+import { useBiometric, useTranslation } from '@/hooks';
 
 export const SecurityScreen = () => {
   const navigation = useNavigation();
@@ -23,6 +23,7 @@ export const SecurityScreen = () => {
     biometricType,
     toggleBiometric,
   } = useBiometric();
+  const { t } = useTranslation();
 
   const handleChangePassword = () => {
     navigation.navigate('ChangePassword' as never);
@@ -32,7 +33,7 @@ export const SecurityScreen = () => {
     const result = await toggleBiometric(value);
 
     if (!result.success) {
-      Alert.alert('Error', result.error || 'Impossible de modifier le paramètre');
+      showAlert(t('common.error'), result.error || t('profile.settingError'));
     }
   };
 

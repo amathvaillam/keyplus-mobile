@@ -1,10 +1,10 @@
 import React, { useEffect, useCallback } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, LinkingOptions } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { AuthNavigator } from './AuthNavigator';
 import { MainNavigator } from './MainNavigator';
-import { useAuth } from '@/contexts/AuthContext'; // Changé: utilise le context au lieu du hook direct
-import { ActivityIndicator, View } from 'react-native';
+import { useAuth } from '@/contexts/AuthContext';
+import { ActivityIndicator, View, Platform } from 'react-native';
 import { authEvents } from '@/utils/authEvents';
 import { NetworkErrorScreen } from '@/screens/error';
 
@@ -14,6 +14,70 @@ export type RootStackParamList = {
 };
 
 const Stack = createStackNavigator<RootStackParamList>();
+
+const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: ['/'],
+  config: {
+    screens: {
+      Auth: {
+        path: 'auth',
+        screens: {
+          Login: 'login',
+        },
+      },
+      Main: {
+        path: '',
+        screens: {
+          Home: {
+            path: '',
+            screens: {
+              HomeMain: '',
+            },
+          },
+          Access: {
+            path: 'access',
+            screens: {
+              AccessMain: '',
+            },
+          },
+          Visitors: {
+            path: 'visitors',
+            screens: {
+              InvitationsList: '',
+              CreateInvitation: 'invite',
+              InvitationDetails: ':id',
+            },
+          },
+          Bookings: {
+            path: 'bookings',
+            screens: {
+              BookingsMain: '',
+            },
+          },
+          Profile: {
+            path: 'profile',
+            screens: {
+              ProfileMain: '',
+              PersonalInfo: 'personal-info',
+              UnitInfo: 'unit-info',
+              Security: 'security',
+              ChangePassword: 'change-password',
+              Notifications: 'notifications',
+              VehiclesList: 'vehicles',
+              AddVehicle: 'vehicles/add',
+            },
+          },
+          SecurityCheck: {
+            path: 'security-check',
+            screens: {
+              SecurityCheckMain: '',
+            },
+          },
+        },
+      },
+    },
+  },
+};
 
 export const RootNavigator = () => {
   const { isAuthenticated, isLoading, hasNetworkError, retryAuth, logout } = useAuth();
@@ -52,8 +116,8 @@ export const RootNavigator = () => {
   if (isLoading) {
     console.log('[RootNavigator] Showing loading screen');
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1e293b' }}>
-        <ActivityIndicator size="large" color="#10b981" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' }}>
+        <ActivityIndicator size="large" color="#1B3A5C" />
       </View>
     );
   }
@@ -66,8 +130,21 @@ export const RootNavigator = () => {
 
   console.log('[RootNavigator] Rendering navigation - isAuthenticated:', isAuthenticated);
 
+  const webLinking = Platform.OS === 'web' ? {
+    ...linking,
+    prefixes: [typeof window !== 'undefined' ? window.location.origin : ''],
+  } as LinkingOptions<RootStackParamList> : undefined;
+
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      linking={webLinking}
+      fallback={
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' }}>
+          <ActivityIndicator size="large" color="#1B3A5C" />
+        </View>
+      }
+      onReady={() => console.log('[RootNavigator] NavigationContainer ready')}
+    >
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {!isAuthenticated ? (
           <Stack.Screen name="Auth" component={AuthNavigator} />

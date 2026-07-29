@@ -1,6 +1,12 @@
 import { useState, useEffect } from 'react';
+import { Platform } from 'react-native';
 import { NotificationsService, NotificationSettings } from '@/services/notifications.service';
-import * as Notifications from 'expo-notifications';
+
+// Conditional import for native only
+let Notifications: any = null;
+if (Platform.OS !== 'web') {
+  Notifications = require('expo-notifications');
+}
 
 export const useNotifications = () => {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
@@ -26,6 +32,13 @@ export const useNotifications = () => {
   };
 
   const checkPermissions = async () => {
+    if (Platform.OS === 'web') {
+      if ('Notification' in window) {
+        setHasPermission(window.Notification.permission === 'granted');
+      }
+      return;
+    }
+
     const { status } = await Notifications.getPermissionsAsync();
     setHasPermission(status === 'granted');
 
@@ -52,7 +65,6 @@ export const useNotifications = () => {
     enabled: boolean
   ): Promise<boolean> => {
     try {
-      // Si on active une notification et qu'on n'a pas la permission, la demander
       if (enabled && !hasPermission) {
         const granted = await requestPermissions();
         if (!granted) {
@@ -62,7 +74,6 @@ export const useNotifications = () => {
 
       await NotificationsService.toggleNotificationType(type, enabled);
 
-      // Mettre à jour l'état local
       if (settings) {
         setSettings({
           ...settings,
@@ -81,7 +92,7 @@ export const useNotifications = () => {
     title: string,
     body: string,
     data?: any,
-    trigger?: Notifications.NotificationTriggerInput
+    trigger?: any
   ): Promise<string | null> => {
     try {
       if (!hasPermission) {

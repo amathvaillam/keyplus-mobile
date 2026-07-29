@@ -126,7 +126,7 @@ export const AmenityDetailsScreen = () => {
           {/* Book Button */}
           <TouchableOpacity
             style={[styles.bookButton, !hasSpots && styles.bookButtonWaitlist]}
-            onPress={() => navigation.navigate('CreateBooking' as never, { id: amenity.id } as never)}
+            onPress={() => navigation.navigate('BookingsMain' as never, { preselectedAmenityId: amenity.id } as never)}
             activeOpacity={0.8}
           >
             <Ionicons

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,12 +7,14 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
+  ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors, typography, spacing } from '@/theme';
-import { useAnnouncements, useTranslation } from '@/hooks';
+import { useAnnouncements, useTranslation, useRequests } from '@/hooks';
 import { AnnouncementCategory, Announcement } from '@/types/announcement.types';
 
 const CATEGORY_ICONS: Record<AnnouncementCategory, string> = {
@@ -20,6 +22,8 @@ const CATEGORY_ICONS: Record<AnnouncementCategory, string> = {
   maintenance: 'build-outline',
   community: 'people-outline',
   events: 'calendar-outline',
+  general: 'megaphone-outline',
+  poll: 'bar-chart-outline',
 };
 
 const CATEGORY_COLORS: Record<AnnouncementCategory, string> = {
@@ -27,15 +31,30 @@ const CATEGORY_COLORS: Record<AnnouncementCategory, string> = {
   maintenance: '#F59E0B',
   community: '#2563EB',
   events: '#8B5CF6',
+  general: '#6B7280',
+  poll: '#6366F1',
 };
 
 export const CommunicationHubScreen = () => {
   const navigation = useNavigation();
   const { t, currentLanguage } = useTranslation();
-  const { announcements, unreadCount, toggleLike, votePoll } = useAnnouncements();
+  const { announcements, unreadCount, toggleLike, votePoll, isLoading, refetch } = useAnnouncements();
+  const { requests, isLoading: loadingRequests, refetch: refetchRequests } = useRequests();
 
+  const [mainTab, setMainTab] = useState<'inbox' | 'chat'>('inbox');
   const [subTab, setSubTab] = useState<'all' | 'announcements' | 'polls'>('all');
   const [categoryFilter, setCategoryFilter] = useState<AnnouncementCategory | null>(null);
+
+  // Conversations = requests that have messages, sorted by last message date
+  const conversations = useMemo(() => {
+    return (requests ?? [])
+      .filter((r) => r.messages && r.messages.length > 0)
+      .sort((a, b) => {
+        const lastA = a.messages[a.messages.length - 1]?.createdAt || a.createdAt;
+        const lastB = b.messages[b.messages.length - 1]?.createdAt || b.createdAt;
+        return new Date(lastB).getTime() - new Date(lastA).getTime();
+      });
+  }, [requests]);
 
   const filteredAnnouncements = announcements.filter((a) => {
     if (subTab === 'polls' && !a.poll) return false;
@@ -96,7 +115,7 @@ export const CommunicationHubScreen = () => {
         {/* Author */}
         <View style={styles.authorRow}>
           <Ionicons name={CATEGORY_ICONS[item.category] as any} size={14} color={catColor} />
-          <Text style={styles.authorText}>{item.author}</Text>
+          <Text style={styles.authorText}>{item.authorName}</Text>
         </View>
 
         {/* Message preview */}
@@ -111,13 +130,13 @@ export const CommunicationHubScreen = () => {
         {item.poll && (
           <View style={styles.pollContainer}>
             {item.poll.options.map((opt) => {
-              const isVoted = item.poll!.userVote === opt.label;
+              const isVoted = item.poll!.userVote === opt.id;
               const hasVoted = !!item.poll!.userVote;
               return (
                 <TouchableOpacity
-                  key={opt.label}
+                  key={opt.id}
                   style={[styles.pollOption, isVoted && styles.pollOptionVoted]}
-                  onPress={() => !hasVoted && votePoll(item.id, opt.label)}
+                  onPress={() => !hasVoted && votePoll(item.id, opt.id)}
                   disabled={hasVoted}
                   activeOpacity={0.7}
                 >
@@ -185,80 +204,202 @@ export const CommunicationHubScreen = () => {
               <Ionicons name="chatbubbles-outline" size={24} color="#FFFFFF" />
               <Text style={styles.headerTitle}>{t('hub.title')}</Text>
             </View>
-            {unreadCount > 0 && (
-              <View style={styles.unreadBadge}>
-                <Text style={styles.unreadText}>{unreadCount}</Text>
-              </View>
-            )}
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={styles.docButton}
+                onPress={() => navigation.navigate('GedDocuments' as never)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="folder-open-outline" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+              {unreadCount > 0 && (
+                <View style={styles.unreadBadge}>
+                  <Text style={styles.unreadText}>{unreadCount}</Text>
+                </View>
+              )}
+            </View>
           </View>
         </LinearGradient>
 
         {/* Main tabs: Inbox / Chat */}
         <View style={styles.mainTabs}>
-          <TouchableOpacity style={[styles.mainTab, styles.mainTabActive]}>
-            <Text style={[styles.mainTabText, styles.mainTabTextActive]}>{t('hub.inbox')}</Text>
+          <TouchableOpacity
+            style={[styles.mainTab, mainTab === 'inbox' && styles.mainTabActive]}
+            onPress={() => setMainTab('inbox')}
+          >
+            <Text style={[styles.mainTabText, mainTab === 'inbox' && styles.mainTabTextActive]}>{t('hub.inbox')}</Text>
+            {unreadCount > 0 && (
+              <View style={styles.mainTabBadge}>
+                <Text style={styles.mainTabBadgeText}>{unreadCount}</Text>
+              </View>
+            )}
           </TouchableOpacity>
-          <TouchableOpacity style={styles.mainTab}>
-            <Text style={styles.mainTabText}>{t('hub.chat')}</Text>
+          <TouchableOpacity
+            style={[styles.mainTab, mainTab === 'chat' && styles.mainTabActive]}
+            onPress={() => setMainTab('chat')}
+          >
+            <Text style={[styles.mainTabText, mainTab === 'chat' && styles.mainTabTextActive]}>{t('hub.chat')}</Text>
+            {conversations.length > 0 && (
+              <View style={styles.mainTabBadge}>
+                <Text style={styles.mainTabBadgeText}>{conversations.length}</Text>
+              </View>
+            )}
           </TouchableOpacity>
-          <TouchableOpacity style={styles.newChatBtn}>
-            <Ionicons name="add" size={16} color="#FFFFFF" />
-            <Text style={styles.newChatBtnText}>{t('hub.newChat')}</Text>
-          </TouchableOpacity>
+          {mainTab === 'chat' && (
+            <TouchableOpacity
+              style={styles.newChatBtn}
+              onPress={() => navigation.navigate('Requests' as never, { screen: 'CreateRequest' } as never)}
+            >
+              <Ionicons name="add" size={16} color="#FFFFFF" />
+              <Text style={styles.newChatBtnText}>{t('requests.newRequest')}</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
-        {/* Sub tabs: All / Announcements / Polls */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.subTabsScroll} contentContainerStyle={styles.subTabsRow}>
-          {(['all', 'announcements', 'polls'] as const).map((tab) => {
-            const isActive = subTab === tab;
-            return (
-              <TouchableOpacity
-                key={tab}
-                style={[styles.subTab, isActive && styles.subTabActive]}
-                onPress={() => setSubTab(tab)}
-              >
-                <Ionicons
-                  name={tab === 'all' ? 'grid-outline' : tab === 'announcements' ? 'megaphone-outline' : 'bar-chart-outline'}
-                  size={14}
-                  color={isActive ? colors.primary[500] : colors.neutral[400]}
-                />
-                <Text style={[styles.subTabText, isActive && styles.subTabTextActive]}>
-                  {t(`hub.${tab}`)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+        {/* Inbox: Sub tabs + Announcements */}
+        {mainTab === 'inbox' && (
+          <>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.subTabsScroll} contentContainerStyle={styles.subTabsRow}>
+              {(['all', 'announcements', 'polls'] as const).map((tab) => {
+                const isActive = subTab === tab;
+                return (
+                  <TouchableOpacity
+                    key={tab}
+                    style={[styles.subTab, isActive && styles.subTabActive]}
+                    onPress={() => setSubTab(tab)}
+                  >
+                    <Ionicons
+                      name={tab === 'all' ? 'grid-outline' : tab === 'announcements' ? 'megaphone-outline' : 'bar-chart-outline'}
+                      size={14}
+                      color={isActive ? colors.primary[500] : colors.neutral[400]}
+                    />
+                    <Text style={[styles.subTabText, isActive && styles.subTabTextActive]}>
+                      {t(`hub.${tab}`)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
 
-          {/* Category filter chips */}
-          <View style={styles.chipDivider} />
-          {categories.map((cat) => {
-            const isActive = categoryFilter === cat;
-            return (
-              <TouchableOpacity
-                key={cat}
-                style={[styles.catChip, isActive && { backgroundColor: CATEGORY_COLORS[cat] }]}
-                onPress={() => setCategoryFilter(isActive ? null : cat)}
-              >
-                <Text style={[styles.catChipText, isActive && { color: '#FFFFFF' }]}>
-                  {t(`hub.${cat}`)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+              {/* Category filter chips */}
+              <View style={styles.chipDivider} />
+              {categories.map((cat) => {
+                const isActive = categoryFilter === cat;
+                return (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[styles.catChip, isActive && { backgroundColor: CATEGORY_COLORS[cat] }]}
+                    onPress={() => setCategoryFilter(isActive ? null : cat)}
+                  >
+                    <Text style={[styles.catChipText, isActive && { color: '#FFFFFF' }]}>
+                      {t(`hub.${cat}`)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
 
-        {/* Cards */}
-        <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
-          {sorted.length > 0 ? (
-            sorted.map(renderCard)
-          ) : (
-            <View style={styles.emptyState}>
-              <Ionicons name="megaphone-outline" size={48} color={colors.neutral[300]} />
-              <Text style={styles.emptyText}>{t('hub.noAnnouncements')}</Text>
-            </View>
-          )}
-          <View style={{ height: spacing.xl }} />
-        </ScrollView>
+            <ScrollView
+              style={styles.scrollView}
+              contentContainerStyle={styles.content}
+              refreshControl={<RefreshControl refreshing={false} onRefresh={refetch} />}
+            >
+              {isLoading && !announcements.length ? (
+                <View style={styles.emptyState}>
+                  <ActivityIndicator size="large" color={colors.primary[500]} />
+                </View>
+              ) : sorted.length > 0 ? (
+                sorted.map(renderCard)
+              ) : (
+                <View style={styles.emptyState}>
+                  <Ionicons name="megaphone-outline" size={48} color={colors.neutral[300]} />
+                  <Text style={styles.emptyText}>{t('hub.noAnnouncements')}</Text>
+                </View>
+              )}
+              <View style={{ height: spacing.xl }} />
+            </ScrollView>
+          </>
+        )}
+
+        {/* Chat: Request conversations */}
+        {mainTab === 'chat' && (
+          <ScrollView
+            style={styles.scrollView}
+            contentContainerStyle={styles.content}
+            refreshControl={<RefreshControl refreshing={false} onRefresh={refetchRequests} />}
+          >
+            {loadingRequests && !requests.length ? (
+              <View style={styles.emptyState}>
+                <ActivityIndicator size="large" color={colors.primary[500]} />
+              </View>
+            ) : conversations.length > 0 ? (
+              conversations.map((req) => {
+                const lastMsg = req.messages[req.messages.length - 1];
+                const hasStaffReply = req.messages.some((m) => m.isStaff);
+                const statusColor = req.status === 'RESOLVED' || req.status === 'CLOSED' ? '#16A34A'
+                  : req.status === 'IN_PROGRESS' || req.status === 'WAITING_PARTS' ? '#E8792B'
+                  : '#1B3A5C';
+
+                return (
+                  <TouchableOpacity
+                    key={req.id}
+                    style={styles.convCard}
+                    onPress={() => navigation.navigate('Requests' as never, { screen: 'RequestDetails', params: { id: req.id } } as never)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.convRow}>
+                      {/* Status icon */}
+                      <View style={[styles.convIconCircle, { backgroundColor: statusColor + '15' }]}>
+                        <Ionicons
+                          name={hasStaffReply ? 'chatbubbles' : 'chatbubble-ellipses-outline'}
+                          size={20}
+                          color={statusColor}
+                        />
+                      </View>
+
+                      {/* Content */}
+                      <View style={styles.convInfo}>
+                        <View style={styles.convTitleRow}>
+                          <Text style={styles.convTitle} numberOfLines={1}>{req.title}</Text>
+                          <Text style={styles.convTime}>{timeAgo(lastMsg.createdAt)}</Text>
+                        </View>
+
+                        <Text style={styles.convTicket}>{t(`requests.type_${req.type}`)} · {t(`requests.${req.status?.toLowerCase() || 'open'}`)}</Text>
+
+                        <View style={styles.convLastMsg}>
+                          {lastMsg.isStaff && (
+                            <View style={styles.convStaffDot} />
+                          )}
+                          <Text style={[styles.convMsgText, lastMsg.isStaff && styles.convMsgStaff]} numberOfLines={1}>
+                            {lastMsg.isStaff ? `${lastMsg.author?.name}: ` : ''}{lastMsg.content}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* Message count */}
+                      <View style={styles.convCountWrap}>
+                        <Text style={styles.convCount}>{req.messages.length}</Text>
+                        <Ionicons name="chatbubble-outline" size={10} color="#94A3B8" />
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })
+            ) : (
+              <View style={styles.emptyState}>
+                <Ionicons name="chatbubbles-outline" size={48} color={colors.neutral[300]} />
+                <Text style={styles.emptyText}>{t('requests.noMessages')}</Text>
+                <TouchableOpacity
+                  style={styles.emptyAction}
+                  onPress={() => navigation.navigate('Requests' as never, { screen: 'CreateRequest' } as never)}
+                >
+                  <Ionicons name="add-circle-outline" size={18} color={colors.primary[500]} />
+                  <Text style={styles.emptyActionText}>{t('requests.newRequest')}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            <View style={{ height: spacing.xl }} />
+          </ScrollView>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -275,6 +416,11 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   headerTitleLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerTitle: { fontSize: typography.fontSize['2xl'], fontWeight: typography.fontWeight.bold, color: '#FFFFFF' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  docButton: {
+    width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.15)',
+    justifyContent: 'center', alignItems: 'center',
+  },
   unreadBadge: {
     backgroundColor: '#EF4444', width: 24, height: 24, borderRadius: 12,
     justifyContent: 'center', alignItems: 'center',
@@ -286,10 +432,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white,
     borderBottomWidth: 1, borderBottomColor: colors.border.light, paddingHorizontal: spacing.md,
   },
-  mainTab: { paddingVertical: 12, paddingHorizontal: 16, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  mainTab: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingVertical: 12, paddingHorizontal: 16, borderBottomWidth: 2, borderBottomColor: 'transparent',
+  },
   mainTabActive: { borderBottomColor: colors.primary[500] },
   mainTabText: { fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.medium, color: colors.text.secondary },
   mainTabTextActive: { color: colors.primary[500], fontWeight: typography.fontWeight.bold },
+  mainTabBadge: {
+    minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.primary[500],
+    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4,
+  },
+  mainTabBadgeText: { fontSize: 10, fontWeight: typography.fontWeight.bold, color: '#FFFFFF' },
   newChatBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto',
     backgroundColor: colors.primary[500], paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16,
@@ -366,7 +520,39 @@ const styles = StyleSheet.create({
   respondedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
   respondedText: { fontSize: typography.fontSize.xs, color: '#16A34A', fontWeight: typography.fontWeight.semibold },
 
+  // Conversation cards
+  convCard: {
+    backgroundColor: colors.white, borderRadius: 14, padding: 14, marginBottom: 10,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 6, elevation: 2,
+    borderWidth: 1, borderColor: colors.neutral[100],
+  },
+  convRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  convIconCircle: {
+    width: 44, height: 44, borderRadius: 14, justifyContent: 'center', alignItems: 'center',
+  },
+  convInfo: { flex: 1 },
+  convTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
+  convTitle: {
+    flex: 1, fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.bold, color: colors.text.primary,
+  },
+  convTime: { fontSize: typography.fontSize.xs, color: colors.neutral[400] },
+  convTicket: { fontSize: 11, color: colors.neutral[400], marginBottom: 4 },
+  convLastMsg: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  convStaffDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#16A34A' },
+  convMsgText: {
+    flex: 1, fontSize: typography.fontSize.xs, color: colors.text.secondary,
+  },
+  convMsgStaff: { fontWeight: typography.fontWeight.medium, color: '#16A34A' },
+  convCountWrap: { alignItems: 'center', gap: 2 },
+  convCount: { fontSize: 12, fontWeight: typography.fontWeight.bold, color: '#94A3B8' },
+
   // Empty
-  emptyState: { alignItems: 'center', paddingVertical: spacing['3xl'] },
-  emptyText: { fontSize: typography.fontSize.base, color: colors.neutral[400], marginTop: spacing.md },
+  emptyState: { alignItems: 'center', paddingVertical: spacing['3xl'], gap: 4 },
+  emptyText: { fontSize: typography.fontSize.base, color: colors.neutral[400], marginTop: spacing.sm },
+  emptyAction: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md,
+    paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12,
+    backgroundColor: colors.primary[50],
+  },
+  emptyActionText: { fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.semibold, color: colors.primary[500] },
 });

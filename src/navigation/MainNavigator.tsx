@@ -9,14 +9,11 @@ import { colors, typography } from '@/theme';
 
 // Import screens
 import { DashboardScreen } from '@/screens/dashboard/DashboardScreen';
-import { AccessScreen } from '@/screens/access/AccessScreen';
-import { VisitorsScreen } from '@/screens/visitors/VisitorsScreen';
+import { AccessAndVisitorsScreen } from '@/screens/access/AccessAndVisitorsScreen';
 import { BookingsScreen } from '@/screens/bookings/BookingsScreen';
 import { AmenityDetailsScreen } from '@/screens/bookings/AmenityDetailsScreen';
-import { CreateBookingScreen } from '@/screens/bookings/CreateBookingScreen';
 import { VehiclesListScreen } from '@/screens/vehicles/VehiclesListScreen';
 import { AddVehicleScreen } from '@/screens/vehicles/AddVehicleScreen';
-import { InvitationsListScreen } from '@/screens/invitations/InvitationsListScreen';
 import { CreateInvitationScreen } from '@/screens/invitations/CreateInvitationScreen';
 import { InvitationDetailsScreen } from '@/screens/invitations/InvitationDetailsScreen';
 import { ParkingSpotsListScreen, ParkingSpotDetailsScreen } from '@/screens/parking';
@@ -26,9 +23,11 @@ import { CreateRequestScreen } from '@/screens/requests/CreateRequestScreen';
 import { RequestDetailsScreen } from '@/screens/requests/RequestDetailsScreen';
 import { CommunicationHubScreen } from '@/screens/hub/CommunicationHubScreen';
 import { AnnouncementDetailsScreen } from '@/screens/hub/AnnouncementDetailsScreen';
+import { DocumentsScreen as GedDocumentsScreen } from '@/screens/hub/DocumentsScreen';
 import { DocumentsScreen } from '@/screens/documents';
 import { InvoicesScreen, InvoiceDetailsScreen } from '@/screens/invoices';
 import { PreferencesScreen } from '@/screens/preferences';
+import { NotificationInboxScreen } from '@/screens/notifications/NotificationInboxScreen';
 import { HelpSupportScreen } from '@/screens/help';
 import { ServicesScreen, ServiceDetailsScreen, MyServicesScreen } from '@/screens/services';
 import SecurityCheckScreen from '@/screens/security/SecurityCheckScreen';
@@ -43,12 +42,6 @@ export type VehiclesStackParamList = {
   EditVehicle: { id: string };
 };
 
-export type InvitationsStackParamList = {
-  InvitationsList: undefined;
-  CreateInvitation: undefined;
-  InvitationDetails: { id: string };
-};
-
 export type ParkingStackParamList = {
   ParkingSpotsList: undefined;
   ParkingSpotDetails: { id: string };
@@ -61,20 +54,18 @@ export type HomeStackParamList = {
 export type HubStackParamList = {
   HubMain: undefined;
   AnnouncementDetails: { id: string };
+  GedDocuments: undefined;
 };
 
 export type AccessStackParamList = {
   AccessMain: undefined;
-};
-
-export type VisitorsStackParamList = {
-  VisitorsMain: undefined;
+  CreateInvitation: undefined;
+  InvitationDetails: { id: string };
 };
 
 export type BookingsStackParamList = {
-  BookingsMain: undefined;
+  BookingsMain: { preselectedAmenityId?: string } | undefined;
   AmenityDetails: { id: string };
-  CreateBooking: { id: string };
 };
 
 export type ProfileStackParamList = {
@@ -84,6 +75,7 @@ export type ProfileStackParamList = {
   Security: undefined;
   ChangePassword: undefined;
   Notifications: undefined;
+  NotificationInbox: undefined;
   VehiclesList: undefined;
   AddVehicle: undefined;
   Documents: undefined;
@@ -112,7 +104,6 @@ export type SecurityCheckStackParamList = {
 export type MainTabParamList = {
   Home: undefined;
   Access: undefined;
-  Visitors: undefined;
   Bookings: undefined;
   Requests: undefined;
   Hub: undefined;
@@ -130,10 +121,8 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 const HomeStack = createStackNavigator<HomeStackParamList>();
 const HubStack = createStackNavigator<HubStackParamList>();
 const AccessStack = createStackNavigator<AccessStackParamList>();
-const VisitorsStack = createStackNavigator<VisitorsStackParamList>();
 const BookingsStack = createStackNavigator<BookingsStackParamList>();
 const RequestsStack = createStackNavigator<RequestsStackParamList>();
-const InvitationsStack = createStackNavigator<InvitationsStackParamList>();
 const ParkingStack = createStackNavigator<ParkingStackParamList>();
 const VehiclesStack = createStackNavigator<VehiclesStackParamList>();
 const ProfileStack = createStackNavigator<ProfileStackParamList>();
@@ -152,23 +141,17 @@ const HubNavigator = () => (
   <HubStack.Navigator screenOptions={{ headerShown: false }}>
     <HubStack.Screen name="HubMain" component={CommunicationHubScreen} />
     <HubStack.Screen name="AnnouncementDetails" component={AnnouncementDetailsScreen} />
+    <HubStack.Screen name="GedDocuments" component={GedDocumentsScreen} />
   </HubStack.Navigator>
 );
 
-// Access Stack
+// Access Stack (includes visitors/invitations sub-screens)
 const AccessNavigator = () => (
   <AccessStack.Navigator screenOptions={{ headerShown: false }}>
-    <AccessStack.Screen name="AccessMain" component={AccessScreen} />
+    <AccessStack.Screen name="AccessMain" component={AccessAndVisitorsScreen} />
+    <AccessStack.Screen name="CreateInvitation" component={CreateInvitationScreen} />
+    <AccessStack.Screen name="InvitationDetails" component={InvitationDetailsScreen} />
   </AccessStack.Navigator>
-);
-
-// Visitors Stack (wraps the legacy invitations screens)
-const VisitorsNavigator = () => (
-  <InvitationsStack.Navigator screenOptions={{ headerShown: false }}>
-    <InvitationsStack.Screen name="InvitationsList" component={VisitorsScreen} />
-    <InvitationsStack.Screen name="CreateInvitation" component={CreateInvitationScreen} />
-    <InvitationsStack.Screen name="InvitationDetails" component={InvitationDetailsScreen} />
-  </InvitationsStack.Navigator>
 );
 
 // Bookings Stack
@@ -176,7 +159,6 @@ const BookingsNavigator = () => (
   <BookingsStack.Navigator screenOptions={{ headerShown: false }}>
     <BookingsStack.Screen name="BookingsMain" component={BookingsScreen} />
     <BookingsStack.Screen name="AmenityDetails" component={AmenityDetailsScreen} />
-    <BookingsStack.Screen name="CreateBooking" component={CreateBookingScreen} />
   </BookingsStack.Navigator>
 );
 
@@ -207,6 +189,7 @@ const ProfileNavigator = () => (
     <ProfileStack.Screen name="Security" component={SecurityScreen} />
     <ProfileStack.Screen name="ChangePassword" component={ChangePasswordScreen} />
     <ProfileStack.Screen name="Notifications" component={NotificationsScreen} />
+    <ProfileStack.Screen name="NotificationInbox" component={NotificationInboxScreen} />
     <ProfileStack.Screen name="VehiclesList" component={VehiclesListScreen} />
     <ProfileStack.Screen name="AddVehicle" component={AddVehicleScreen} />
     <ProfileStack.Screen name="Documents" component={DocumentsScreen} />
@@ -238,7 +221,6 @@ function getIconForRoute(name: string, focused: boolean): string {
   const icons: Record<string, [string, string]> = {
     Home: ['home', 'home-outline'],
     Access: ['key', 'key-outline'],
-    Visitors: ['people', 'people-outline'],
     Bookings: ['calendar', 'calendar-outline'],
     Requests: ['document-text', 'document-text-outline'],
     Hub: ['chatbubbles', 'chatbubbles-outline'],
@@ -254,7 +236,6 @@ function getNavLabel(routeName: string): string {
   const labels: Record<string, string> = {
     Home: t('nav.home'),
     Access: t('nav.access'),
-    Visitors: t('nav.visitors'),
     Bookings: t('nav.bookings'),
     Requests: t('nav.requests'),
     Hub: t('nav.hub'),
@@ -434,10 +415,6 @@ export const MainNavigator = () => {
               <Tab.Screen
                 name="Access"
                 component={AccessNavigator}
-              />
-              <Tab.Screen
-                name="Visitors"
-                component={VisitorsNavigator}
               />
               <Tab.Screen
                 name="Bookings"

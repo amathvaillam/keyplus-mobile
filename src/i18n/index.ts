@@ -26,13 +26,18 @@ const translations: { [key: string]: typeof en } = {
 };
 
 // Current language state
-let currentLanguage: string = 'en';
+let currentLanguage: string = 'fr';
 
 /**
  * Get device language without expo-localization
  */
 function getDeviceLanguage(): string {
   try {
+    if (Platform.OS === 'web') {
+      const lang = typeof navigator !== 'undefined' ? navigator.language : 'en';
+      return lang.split('-')[0].toLowerCase();
+    }
+
     const locale =
       Platform.OS === 'ios'
         ? NativeModules.SettingsManager?.settings?.AppleLocale ||

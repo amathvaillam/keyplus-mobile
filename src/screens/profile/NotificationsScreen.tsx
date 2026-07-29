@@ -7,13 +7,14 @@ import {
   TouchableOpacity,
   SafeAreaView,
   Switch,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
+import { showAlert } from '@/utils/alert';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors, typography, spacing } from '@/theme';
 import { useNotifications } from '@/hooks/useNotifications';
+import { useTranslation } from '@/hooks';
 
 export const NotificationsScreen = () => {
   const navigation = useNavigation();
@@ -25,14 +26,15 @@ export const NotificationsScreen = () => {
     requestPermissions,
     scheduleNotification,
   } = useNotifications();
+  const { t } = useTranslation();
 
   const handleToggle = async (type: keyof typeof settings, value: boolean) => {
     const success = await toggleNotification(type, value);
 
     if (!success && value) {
-      Alert.alert(
-        'Permission refusée',
-        'Vous devez autoriser les notifications dans les paramètres de votre appareil.'
+      showAlert(
+        t('notifications.permissionDenied'),
+        t('notifications.permissionMessage')
       );
     }
   };
@@ -41,11 +43,11 @@ export const NotificationsScreen = () => {
     const granted = await requestPermissions();
 
     if (granted) {
-      Alert.alert('Success', 'Les notifications ont été activées');
+      showAlert(t('common.success'), t('notifications.enabled'));
     } else {
-      Alert.alert(
-        'Permission refusée',
-        'Veuillez autoriser les notifications dans les paramètres de votre appareil.'
+      showAlert(
+        t('notifications.permissionDenied'),
+        t('notifications.permissionMessage')
       );
     }
   };
@@ -83,7 +85,7 @@ export const NotificationsScreen = () => {
     if (notif) {
       const id = await scheduleNotification(notif.title, notif.body, notif.data);
       if (id) {
-        Alert.alert('✅ Notification envoyée', 'Vérifiez vos notifications');
+        showAlert(t('notifications.testSent'), t('notifications.testMessage'));
       }
     }
   };

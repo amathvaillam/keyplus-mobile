@@ -6,29 +6,31 @@ import {
   SafeAreaView,
   ScrollView,
   TouchableOpacity,
-  Image,
+  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors, typography, spacing } from '@/theme';
 import { useRequests, useTranslation } from '@/hooks';
-import { RequestCategory, MaintenanceRequest } from '@/types/request.types';
+import { RequestType, MaintenanceRequest } from '@/types/request.types';
 
-const CATEGORY_ICONS: Record<RequestCategory, string> = {
-  maintenance: 'build-outline',
-  security: 'shield-outline',
-  cleanliness: 'sparkles-outline',
-  other: 'ellipsis-horizontal-outline',
+const TYPE_ICONS: Record<RequestType, string> = {
+  LIGHTING: 'bulb-outline',
+  VENTILATION: 'leaf-outline',
+  BARRIER: 'shield-outline',
+  ELEVATOR: 'arrow-up-outline',
+  PLUMBING: 'water-outline',
+  OTHER: 'ellipsis-horizontal-outline',
 };
 
 export const RequestsScreen = () => {
   const navigation = useNavigation();
   const { t, currentLanguage } = useTranslation();
-  const { openRequests, inProgressRequests, resolvedRequests } = useRequests();
+  const { openRequests, inProgressRequests, resolvedRequests, isLoading, error } = useRequests();
 
   const [activeTab, setActiveTab] = useState<'open' | 'in_progress' | 'resolved'>('open');
-  const [categoryFilter, setCategoryFilter] = useState<RequestCategory | null>(null);
+  const [typeFilter, setTypeFilter] = useState<RequestType | null>(null);
 
   const getTabData = (): MaintenanceRequest[] => {
     let data: MaintenanceRequest[] = [];
@@ -37,8 +39,8 @@ export const RequestsScreen = () => {
       case 'in_progress': data = inProgressRequests; break;
       case 'resolved': data = resolvedRequests; break;
     }
-    if (categoryFilter) {
-      data = data.filter((r) => r.category === categoryFilter);
+    if (typeFilter) {
+      data = data.filter((r) => r.type === typeFilter);
     }
     return data;
   };
@@ -47,18 +49,21 @@ export const RequestsScreen = () => {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'submitted': return { text: '#E8792B', bg: '#FEF3C7' };
-      case 'in_progress': return { text: '#2563EB', bg: '#DBEAFE' };
-      case 'resolved': return { text: '#16A34A', bg: '#DCFCE7' };
+      case 'OPEN': return { text: '#E8792B', bg: '#FEF3C7' };
+      case 'IN_PROGRESS': return { text: '#2563EB', bg: '#DBEAFE' };
+      case 'WAITING_PARTS': return { text: '#9333EA', bg: '#F3E8FF' };
+      case 'RESOLVED': return { text: '#16A34A', bg: '#DCFCE7' };
+      case 'CLOSED': return { text: '#6B7280', bg: '#F3F4F6' };
       default: return { text: colors.neutral[500], bg: colors.neutral[100] };
     }
   };
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'high': return '#EF4444';
-      case 'medium': return '#F59E0B';
-      case 'low': return '#22C55E';
+      case 'URGENT': return '#DC2626';
+      case 'HIGH': return '#EF4444';
+      case 'MEDIUM': return '#F59E0B';
+      case 'LOW': return '#22C55E';
       default: return colors.neutral[400];
     }
   };
@@ -75,24 +80,43 @@ export const RequestsScreen = () => {
 
   const getStatusLabel = (status: string) => {
     switch (status) {
-      case 'submitted': return t('requests.submitted');
-      case 'in_progress': return t('requests.inProgress');
-      case 'resolved': return t('requests.resolved');
+      case 'OPEN': return t('requests.submitted');
+      case 'IN_PROGRESS': return t('requests.inProgress');
+      case 'WAITING_PARTS': return t('requests.waitingParts');
+      case 'RESOLVED': return t('requests.resolved');
+      case 'CLOSED': return t('requests.closed');
       default: return status;
     }
   };
 
-  const getCategoryLabel = (cat: RequestCategory) => {
-    return t(`requests.${cat}`);
+  const getTypeLabel = (type: RequestType) => {
+    return t(`requests.type_${type}`);
   };
 
-  const categories: RequestCategory[] = ['maintenance', 'security', 'cleanliness', 'other'];
+  const types: RequestType[] = ['LIGHTING', 'PLUMBING', 'ELEVATOR', 'VENTILATION', 'BARRIER', 'OTHER'];
 
   const emptyMessage = activeTab === 'open'
     ? t('requests.noOpen')
     : activeTab === 'in_progress'
     ? t('requests.noInProgress')
     : t('requests.noResolved');
+
+  const formatSla = (slaDeadline?: string) => {
+    if (!slaDeadline) return null;
+    const deadline = new Date(slaDeadline);
+    const hoursLeft = Math.max(0, Math.round((deadline.getTime() - Date.now()) / 3600000));
+    return `${hoursLeft}h`;
+  };
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+          <ActivityIndicator size="large" color={colors.primary[500]} />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -141,23 +165,23 @@ export const RequestsScreen = () => {
           })}
         </View>
 
-        {/* Category Filters */}
+        {/* Type Filters */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filtersScroll} contentContainerStyle={styles.filtersRow}>
-          {categories.map((cat) => {
-            const isActive = categoryFilter === cat;
+          {types.map((type) => {
+            const isActive = typeFilter === type;
             return (
               <TouchableOpacity
-                key={cat}
+                key={type}
                 style={[styles.filterChip, isActive && styles.filterChipActive]}
-                onPress={() => setCategoryFilter(isActive ? null : cat)}
+                onPress={() => setTypeFilter(isActive ? null : type)}
               >
                 <Ionicons
-                  name={CATEGORY_ICONS[cat] as any}
+                  name={TYPE_ICONS[type] as any}
                   size={14}
                   color={isActive ? '#FFFFFF' : colors.primary[500]}
                 />
                 <Text style={[styles.filterChipText, isActive && styles.filterChipTextActive]}>
-                  {getCategoryLabel(cat)}
+                  {getTypeLabel(type)}
                 </Text>
               </TouchableOpacity>
             );
@@ -171,23 +195,17 @@ export const RequestsScreen = () => {
               const statusCfg = getStatusColor(req.status);
               return (
                 <View key={req.id} style={styles.requestCard}>
-                  {/* Image */}
-                  {req.image && (
-                    <Image source={{ uri: req.image }} style={styles.requestImage} />
-                  )}
-
                   <View style={styles.requestBody}>
                     {/* Title row */}
                     <View style={styles.requestTitleRow}>
-                      <Text style={styles.requestTicket}>{req.ticketNumber}</Text>
                       <Text style={styles.requestTitle}>{req.title}</Text>
                     </View>
 
-                    {/* Category + time */}
+                    {/* Type + time */}
                     <View style={styles.requestMeta}>
                       <View style={styles.categoryBadge}>
-                        <Ionicons name={CATEGORY_ICONS[req.category] as any} size={12} color={colors.primary[500]} />
-                        <Text style={styles.categoryBadgeText}>{getCategoryLabel(req.category)}</Text>
+                        <Ionicons name={TYPE_ICONS[req.type] as any} size={12} color={colors.primary[500]} />
+                        <Text style={styles.categoryBadgeText}>{getTypeLabel(req.type)}</Text>
                       </View>
                       <Text style={styles.requestTime}>{timeAgo(req.createdAt)}</Text>
                     </View>
@@ -202,10 +220,10 @@ export const RequestsScreen = () => {
                     {/* Timeline mini */}
                     <View style={styles.timelineMini}>
                       <View style={[styles.timelineDot, { backgroundColor: '#E8792B' }]} />
-                      <View style={[styles.timelineLine, req.status !== 'submitted' && styles.timelineLineActive]} />
-                      <View style={[styles.timelineDot, req.status !== 'submitted' ? { backgroundColor: '#2563EB' } : { backgroundColor: colors.neutral[300] }]} />
-                      <View style={[styles.timelineLine, req.status === 'resolved' && styles.timelineLineActive]} />
-                      <View style={[styles.timelineDot, req.status === 'resolved' ? { backgroundColor: '#16A34A' } : { backgroundColor: colors.neutral[300] }]} />
+                      <View style={[styles.timelineLine, req.status !== 'OPEN' && styles.timelineLineActive]} />
+                      <View style={[styles.timelineDot, req.status !== 'OPEN' ? { backgroundColor: '#2563EB' } : { backgroundColor: colors.neutral[300] }]} />
+                      <View style={[styles.timelineLine, (req.status === 'RESOLVED' || req.status === 'CLOSED') && styles.timelineLineActive]} />
+                      <View style={[styles.timelineDot, (req.status === 'RESOLVED' || req.status === 'CLOSED') ? { backgroundColor: '#16A34A' } : { backgroundColor: colors.neutral[300] }]} />
                       <View style={styles.timelineLabels}>
                         <Text style={styles.timelineLabel}>{t('requests.submitted')}</Text>
                         <Text style={styles.timelineLabel}>{t('requests.inProgress')}</Text>
@@ -215,20 +233,20 @@ export const RequestsScreen = () => {
 
                     {/* SLA + Priority */}
                     <View style={styles.infoRow}>
-                      {req.scheduledDate && (
+                      {req.slaDeadline && (
                         <View style={styles.infoChip}>
-                          <Ionicons name="calendar-outline" size={12} color={colors.text.secondary} />
+                          <Ionicons name="time-outline" size={12} color={colors.text.secondary} />
                           <Text style={styles.infoChipText}>
-                            {t('requests.scheduled')}: {req.scheduledTime || ''}
+                            SLA: {formatSla(req.slaDeadline)}
                           </Text>
                         </View>
                       )}
-                      <View style={styles.infoChip}>
-                        <Ionicons name="time-outline" size={12} color={colors.text.secondary} />
-                        <Text style={styles.infoChipText}>
-                          {t('requests.sla')}: {t('requests.slaResolution', { hours: req.slaHours })}
-                        </Text>
-                      </View>
+                      {req.technician && (
+                        <View style={styles.infoChip}>
+                          <Ionicons name="person-outline" size={12} color={colors.text.secondary} />
+                          <Text style={styles.infoChipText}>{req.technician.name}</Text>
+                        </View>
+                      )}
                       <View style={[styles.priorityDot, { backgroundColor: getPriorityColor(req.priority) }]} />
                     </View>
 
@@ -308,10 +326,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white, borderRadius: 16, overflow: 'hidden', marginBottom: spacing.md,
     shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 3,
   },
-  requestImage: { width: '100%', height: 160, resizeMode: 'cover' },
   requestBody: { padding: spacing.md },
   requestTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  requestTicket: { fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.bold, color: colors.primary[500] },
   requestTitle: { fontSize: typography.fontSize.base, fontWeight: typography.fontWeight.bold, color: colors.text.primary, flex: 1 },
   requestMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   categoryBadge: {

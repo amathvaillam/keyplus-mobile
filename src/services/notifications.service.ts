@@ -1,8 +1,5 @@
-import * as Notifications from 'expo-notifications';
-import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Constants from 'expo-constants';
 
 const NOTIFICATION_SETTINGS_KEY = '@notification_settings';
 
@@ -22,20 +19,40 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   general: true,
 };
 
-// Configuration du comportement des notifications
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+// Conditionally import native modules
+let Notifications: any = null;
+let Device: any = null;
+let Constants: any = null;
+
+if (Platform.OS !== 'web') {
+  Notifications = require('expo-notifications');
+  Device = require('expo-device');
+  Constants = require('expo-constants');
+
+  // Configuration du comportement des notifications (natif uniquement)
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+    }),
+  });
+}
 
 export class NotificationsService {
   /**
    * Demande les permissions pour les notifications
    */
   static async requestPermissions(): Promise<boolean> {
+    if (Platform.OS === 'web') {
+      if (!('Notification' in window)) {
+        console.log('Web Notifications API not supported');
+        return false;
+      }
+      const permission = await window.Notification.requestPermission();
+      return permission === 'granted';
+    }
+
     if (!Device.isDevice) {
       console.log('Les notifications ne fonctionnent pas sur un simulateur/émulateur');
       return false;
@@ -60,17 +77,22 @@ export class NotificationsService {
    * Obtient le token Expo Push
    */
   static async getExpoPushToken(): Promise<string | null> {
+    if (Platform.OS === 'web') {
+      // Web push tokens require server-side VAPID setup - return null for now
+      return null;
+    }
+
     try {
       if (!Device.isDevice) {
-        console.log('📱 Notifications désactivées: pas un appareil physique');
+        console.log('Notifications désactivées: pas un appareil physique');
         return null;
       }
 
-      const projectId = Constants.expoConfig?.extra?.eas?.projectId ||
-                       Constants.expoConfig?.projectId ||
+      const projectId = Constants.default?.expoConfig?.extra?.eas?.projectId ||
+                       Constants.default?.expoConfig?.projectId ||
                        'a1b2c3d4-e5f6-7890-abcd-ef1234567890';
 
-      console.log('📲 Tentative d\'obtention du token Expo Push...');
+      console.log('Tentative d\'obtention du token Expo Push...');
 
       const token = await Notifications.getExpoPushTokenAsync({
         projectId,
@@ -85,15 +107,14 @@ export class NotificationsService {
         });
       }
 
-      console.log('✅ Token Expo Push obtenu avec succès');
+      console.log('Token Expo Push obtenu avec succès');
       return token.data;
     } catch (error: any) {
-      // Ignorer silencieusement les erreurs Firebase/FCM pour Expo Go
       if (error?.message?.includes('FirebaseApp') || error?.message?.includes('FCM')) {
-        console.log('⚠️  FCM non configuré (normal sur Expo Go). Notifications push désactivées temporairement.');
+        console.log('FCM non configuré (normal sur Expo Go). Notifications push désactivées temporairement.');
         return null;
       }
-      console.error('❌ Error lors de l\'obtention du token:', error?.message || error);
+      console.error('Error lors de l\'obtention du token:', error?.message || error);
       return null;
     }
   }
@@ -142,8 +163,15 @@ export class NotificationsService {
     title: string,
     body: string,
     data?: any,
-    trigger?: Notifications.NotificationTriggerInput
+    trigger?: any
   ): Promise<string> {
+    if (Platform.OS === 'web') {
+      if ('Notification' in window && window.Notification.permission === 'granted') {
+        new window.Notification(title, { body });
+      }
+      return 'web-notification';
+    }
+
     return await Notifications.scheduleNotificationAsync({
       content: {
         title,
@@ -152,7 +180,7 @@ export class NotificationsService {
         sound: true,
         priority: Notifications.AndroidNotificationPriority.HIGH,
       },
-      trigger: trigger || null, // null = envoyer immédiatement
+      trigger: trigger || null,
     });
   }
 
@@ -160,6 +188,7 @@ export class NotificationsService {
    * Annule une notification planifiée
    */
   static async cancelNotification(notificationId: string): Promise<void> {
+    if (Platform.OS === 'web') return;
     await Notifications.cancelScheduledNotificationAsync(notificationId);
   }
 
@@ -167,13 +196,15 @@ export class NotificationsService {
    * Annule toutes les notifications planifiées
    */
   static async cancelAllNotifications(): Promise<void> {
+    if (Platform.OS === 'web') return;
     await Notifications.cancelAllScheduledNotificationsAsync();
   }
 
   /**
    * Obtient toutes les notifications planifiées
    */
-  static async getScheduledNotifications(): Promise<Notifications.NotificationRequest[]> {
+  static async getScheduledNotifications(): Promise<any[]> {
+    if (Platform.OS === 'web') return [];
     return await Notifications.getAllScheduledNotificationsAsync();
   }
 
@@ -181,6 +212,7 @@ export class NotificationsService {
    * Badge de l'application (nombre de notifications non lues)
    */
   static async setBadgeCount(count: number): Promise<void> {
+    if (Platform.OS === 'web') return;
     await Notifications.setBadgeCountAsync(count);
   }
 
@@ -188,6 +220,7 @@ export class NotificationsService {
    * Efface le badge
    */
   static async clearBadge(): Promise<void> {
+    if (Platform.OS === 'web') return;
     await Notifications.setBadgeCountAsync(0);
   }
 
@@ -195,8 +228,9 @@ export class NotificationsService {
    * Écoute les notifications reçues
    */
   static addNotificationReceivedListener(
-    listener: (notification: Notifications.Notification) => void
-  ): Notifications.Subscription {
+    listener: (notification: any) => void
+  ): any {
+    if (Platform.OS === 'web') return { remove: () => {} };
     return Notifications.addNotificationReceivedListener(listener);
   }
 
@@ -204,8 +238,9 @@ export class NotificationsService {
    * Écoute les interactions avec les notifications
    */
   static addNotificationResponseReceivedListener(
-    listener: (response: Notifications.NotificationResponse) => void
-  ): Notifications.Subscription {
+    listener: (response: any) => void
+  ): any {
+    if (Platform.OS === 'web') return { remove: () => {} };
     return Notifications.addNotificationResponseReceivedListener(listener);
   }
 }

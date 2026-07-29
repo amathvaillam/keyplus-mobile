@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { BiometricAuthService } from '@/services/biometricAuth.service';
+import { t } from '@/i18n';
 
 export const useBiometric = () => {
   const [isAvailable, setIsAvailable] = useState(false);
-  const [biometricType, setBiometricType] = useState('Biométrie');
+  const [biometricType, setBiometricType] = useState('Biometrics');
   const [isEnabled, setIsEnabled] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -62,7 +63,7 @@ export const useBiometric = () => {
     } catch (error: any) {
       return {
         success: false,
-        error: error.message || 'Error lors de la modification du paramètre',
+        error: error.message || t('profile.settingError'),
       };
     }
   };

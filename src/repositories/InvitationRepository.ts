@@ -13,6 +13,8 @@ interface VisitorApiResponse {
   plateNumber?: string | null;
   phone?: string | null;
   notes?: string | null;
+  visitorType?: string | null;
+  parkingRequired?: boolean | null;
   expectedArrival: string; // ISO datetime
   actualArrival?: string | null;
   actualDeparture?: string | null;
@@ -64,15 +66,19 @@ function mapVisitorToInvitation(visitor: VisitorApiResponse): Invitation {
             .toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', hour12: false })
         : '18:00',
       parkingSpotId: undefined,
+      parkingRequired: visitor.parkingRequired ?? undefined,
       accessCode: visitor.accessCode,
       qrCode: undefined,
       status: visitor.status as any,
       notes: visitor.notes ?? undefined,
+      visitorType: visitor.visitorType as any ?? undefined,
       createdByUserId: visitor.invitedBy,
       organizationId: '',
       createdAt: visitor.createdAt,
       updatedAt: visitor.updatedAt,
       expectedDuration: visitor.expectedDuration ?? undefined,
+      actualArrival: visitor.actualArrival ?? undefined,
+      actualDeparture: visitor.actualDeparture ?? undefined,
     };
   } catch (error) {
     console.error('Error mapping visitor to invitation:', error, visitor);

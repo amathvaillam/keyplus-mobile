@@ -58,11 +58,137 @@ export interface SocketEvents {
   }) => void;
 
   // Notification events
-  'notification.new': (data: {
-    id: string;
-    title: string;
-    body: string;
+  'notification:new': (data: {
     type: string;
+    data: {
+      id: string;
+      title: string;
+      message: string;
+      priority: string;
+      category: string;
+      metadata?: Record<string, any>;
+    };
+    timestamp: string;
+  }) => void;
+
+  // Hub events
+  'hub:announcement:new': (data: {
+    type: string;
+    data: { id: string; title: string; category: string };
+    timestamp: string;
+  }) => void;
+
+  'hub:announcement:updated': (data: {
+    type: string;
+    data: { id: string };
+    timestamp: string;
+  }) => void;
+
+  'hub:announcement:deleted': (data: {
+    type: string;
+    data: { id: string };
+    timestamp: string;
+  }) => void;
+
+  'hub:reaction:updated': (data: {
+    type: string;
+    data: { postId: string; likesCount: number };
+    timestamp: string;
+  }) => void;
+
+  'hub:comment:new': (data: {
+    type: string;
+    data: { postId: string; commentsCount: number };
+    timestamp: string;
+  }) => void;
+
+  'hub:poll:voted': (data: {
+    type: string;
+    data: { postId: string; totalVotes: number };
+    timestamp: string;
+  }) => void;
+
+  // Shared-space reservation events
+  'shared-space:reservation:new': (data: {
+    reservationId: string;
+    userName: string;
+    spaceName: string;
+    status: string;
+    timestamp: string;
+  }) => void;
+
+  'shared-space:reservation:status': (data: {
+    reservationId: string;
+    status: string;
+    spaceName: string;
+    timestamp: string;
+  }) => void;
+
+  'shared-space:reservation:cancelled': (data: {
+    reservationId: string;
+    spaceName: string;
+    timestamp: string;
+  }) => void;
+
+  'shared-space:reservation:queue-update': (data: {
+    spaceId: string;
+    spaceName: string;
+    positions: Record<string, number>;
+  }) => void;
+
+  // Maintenance events
+  'maintenance:ticket:created': (data: {
+    ticketId: string;
+    type: string;
+    priority: string;
+    title: string;
+    reportedBy: string;
+  }) => void;
+
+  'maintenance:ticket:updated': (data: {
+    ticketId: string;
+    status: string;
+    assignedTo?: string;
+  }) => void;
+
+  'maintenance:message:new': (data: {
+    ticketId: string;
+    messageId: string;
+    authorId: string;
+    isStaff: boolean;
+  }) => void;
+
+  // Service events
+  'service:created': (data: {
+    serviceId: string;
+    name: string;
+    category: string;
+  }) => void;
+
+  'service:updated': (data: {
+    serviceId: string;
+    name: string;
+    isActive: boolean;
+  }) => void;
+
+  'service:deleted': (data: {
+    serviceId: string;
+  }) => void;
+
+  'service:booking:created': (data: {
+    bookingId: string;
+    serviceId: string;
+    serviceName: string;
+    userName: string;
+    status: string;
+  }) => void;
+
+  'service:booking:updated': (data: {
+    bookingId: string;
+    serviceId: string;
+    serviceName: string;
+    status: string;
+    userId: string;
   }) => void;
 }
 
@@ -74,6 +200,7 @@ class SocketService {
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
   private listeners: Map<string, Set<(...args: any[]) => void>> = new Map();
+  private wrappedCallbacks: Map<(...args: any[]) => void, (...args: any[]) => void> = new Map();
 
   /**
    * Connecter au serveur Socket.IO
@@ -144,6 +271,8 @@ class SocketService {
       console.log('   Socket ID:', this.socket?.id);
       console.log('   Transport:', this.socket?.io.engine.transport.name);
       this.reconnectAttempts = 0;
+      // Re-apply any listeners that were registered before connection
+      this.reapplyListeners();
     });
 
     this.socket.on('disconnect', (reason) => {
@@ -191,43 +320,73 @@ class SocketService {
 
   /**
    * S'abonner à un événement
+   * Stores the listener and applies it to socket if connected.
+   * If not yet connected, it will be applied on connect via reapplyListeners().
    */
   on<K extends keyof SocketEvents>(event: K, callback: SocketEvents[K]): void {
-    if (!this.socket) {
-      console.warn(`⚠️ Cannot subscribe to ${event}: Socket not connected`);
-      return;
-    }
-
-    console.log(`📡 Subscribing to event: ${event}`);
-
-    // Track listener pour cleanup
+    // Always store the listener
     if (!this.listeners.has(event)) {
       this.listeners.set(event, new Set());
     }
     this.listeners.get(event)?.add(callback);
 
-    // Wrap callback to add logging
+    // Create a wrapped callback for logging and store the mapping
     const wrappedCallback = (...args: any[]) => {
-      console.log(`🔔 Event received: ${event}`, JSON.stringify(args[0], null, 2));
       (callback as any)(...args);
     };
+    this.wrappedCallbacks.set(callback as any, wrappedCallback);
 
-    this.socket.on(event, wrappedCallback);
+    // Register on socket if available
+    if (this.socket) {
+      this.socket.on(event, wrappedCallback);
+    }
   }
 
   /**
    * Se désabonner d'un événement
    */
   off<K extends keyof SocketEvents>(event: K, callback?: SocketEvents[K]): void {
-    if (!this.socket) return;
-
     if (callback) {
-      this.socket.off(event, callback as any);
+      // Remove wrapped callback from socket
+      const wrapped = this.wrappedCallbacks.get(callback as any);
+      if (wrapped && this.socket) {
+        this.socket.off(event, wrapped as any);
+      }
+      this.wrappedCallbacks.delete(callback as any);
       this.listeners.get(event)?.delete(callback);
     } else {
-      this.socket.off(event);
+      // Remove all listeners for this event
+      const callbacks = this.listeners.get(event);
+      if (callbacks) {
+        for (const cb of callbacks) {
+          const wrapped = this.wrappedCallbacks.get(cb);
+          if (wrapped && this.socket) {
+            this.socket.off(event, wrapped as any);
+          }
+          this.wrappedCallbacks.delete(cb);
+        }
+      }
+      if (this.socket) this.socket.off(event);
       this.listeners.delete(event);
     }
+  }
+
+  /**
+   * Re-apply all stored listeners to the socket (called on connect/reconnect)
+   */
+  private reapplyListeners(): void {
+    if (!this.socket) return;
+    for (const [event, callbacks] of this.listeners.entries()) {
+      for (const callback of callbacks) {
+        let wrapped = this.wrappedCallbacks.get(callback);
+        if (!wrapped) {
+          wrapped = (...args: any[]) => (callback as any)(...args);
+          this.wrappedCallbacks.set(callback, wrapped);
+        }
+        this.socket.on(event, wrapped);
+      }
+    }
+    console.log(`📡 Re-applied ${this.listeners.size} event listener groups to socket`);
   }
 
   /**

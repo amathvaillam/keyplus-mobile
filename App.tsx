@@ -1,18 +1,26 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { View } from 'react-native';
+import { View, Platform, useWindowDimensions, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
 import { Ionicons } from '@expo/vector-icons';
 import * as Font from 'expo-font';
 import { RootNavigator } from './src/navigation';
 import { AuthProvider } from './src/contexts/AuthContext';
 import { loadSavedLanguage } from './src/i18n';
+import { ToastManager, ToastManagerRef, setToastManagerRef } from './src/components/common/ToastManager';
 
-// Empêcher le splash screen de se cacher automatiquement
-SplashScreen.preventAutoHideAsync();
+// Conditional imports for native-only modules
+let Notifications: any = null;
+if (Platform.OS !== 'web') {
+  Notifications = require('expo-notifications');
+}
+
+// Empêcher le splash screen de se cacher automatiquement (natif uniquement)
+if (Platform.OS !== 'web') {
+  SplashScreen.preventAutoHideAsync();
+}
 
 // Configuration du QueryClient
 const queryClient = new QueryClient({
@@ -31,19 +39,22 @@ const queryClient = new QueryClient({
   },
 });
 
-// Configuration du comportement des notifications
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+// Configuration du comportement des notifications (natif uniquement)
+if (Platform.OS !== 'web' && Notifications) {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+    }),
+  });
+}
 
 export default function App() {
   const [appIsReady, setAppIsReady] = useState(false);
-  const notificationListener = useRef<Notifications.Subscription>();
-  const responseListener = useRef<Notifications.Subscription>();
+  const notificationListener = useRef<any>();
+  const responseListener = useRef<any>();
+  const toastRef = useRef<ToastManagerRef>(null);
 
   useEffect(() => {
     async function prepare() {
@@ -55,6 +66,12 @@ export default function App() {
 
         // Charger la langue sauvegardée
         await loadSavedLanguage();
+
+        // Enregistrer le Service Worker sur web
+        if (Platform.OS === 'web') {
+          const { registerServiceWorker } = require('./src/utils/registerServiceWorker');
+          registerServiceWorker();
+        }
 
         // Désactiver explicitement les updates Expo en mode développement
         if (__DEV__) {
@@ -71,7 +88,7 @@ export default function App() {
   }, []);
 
   const onLayoutRootView = useCallback(async () => {
-    if (appIsReady) {
+    if (appIsReady && Platform.OS !== 'web') {
       await SplashScreen.hideAsync();
     }
   }, [appIsReady]);
@@ -79,46 +96,43 @@ export default function App() {
   useEffect(() => {
     if (!appIsReady) return;
 
-    // Listener pour les notifications reçues (quand l'app est au premier plan)
-    notificationListener.current = Notifications.addNotificationReceivedListener(notification => {
-      console.log('📬 Notification reçue:', notification);
-      // La notification s'affichera automatiquement selon la config ci-dessus
-    });
+    // Notification listeners only on native
+    if (Platform.OS !== 'web' && Notifications) {
+      // Listener pour les notifications reçues (quand l'app est au premier plan)
+      notificationListener.current = Notifications.addNotificationReceivedListener((notification: any) => {
+        console.log('Notification reçue:', notification);
+      });
 
-    // Listener pour quand l'utilisateur touche une notification
-    responseListener.current = Notifications.addNotificationResponseReceivedListener(response => {
-      console.log('👆 Notification touchée:', response);
-      const data = response.notification.request.content.data;
+      // Listener pour quand l'utilisateur touche une notification
+      responseListener.current = Notifications.addNotificationResponseReceivedListener((response: any) => {
+        console.log('Notification touchée:', response);
+        const data = response.notification.request.content.data;
 
-      // Ici, tu peux naviguer vers un écran spécifique selon le type de notification
-      if (data?.type === 'invitation') {
-        // Navigation vers l'écran des invitations
-        console.log('Navigate to invitations:', data.invitationId);
-      } else if (data?.type === 'vehicle') {
-        // Navigation vers l'écran des véhicules
-        console.log('Navigate to vehicles:', data.vehicleId);
-      } else if (data?.type === 'parking') {
-        // Navigation vers l'écran du parking
-        console.log('Navigate to parking:', data.parkingSpotId);
-      }
-    });
+        if (data?.type === 'invitation') {
+          console.log('Navigate to invitations:', data.invitationId);
+        } else if (data?.type === 'vehicle') {
+          console.log('Navigate to vehicles:', data.vehicleId);
+        } else if (data?.type === 'parking') {
+          console.log('Navigate to parking:', data.parkingSpotId);
+        }
+      });
 
-    return () => {
-      // Cleanup des listeners
-      if (notificationListener.current) {
-        notificationListener.current.remove();
-      }
-      if (responseListener.current) {
-        responseListener.current.remove();
-      }
-    };
+      return () => {
+        if (notificationListener.current) {
+          notificationListener.current.remove();
+        }
+        if (responseListener.current) {
+          responseListener.current.remove();
+        }
+      };
+    }
   }, [appIsReady]);
 
   if (!appIsReady) {
     return null;
   }
 
-  return (
+  const content = (
     <View style={{ flex: 1 }} onLayout={onLayoutRootView}>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
@@ -128,6 +142,18 @@ export default function App() {
           </SafeAreaProvider>
         </AuthProvider>
       </QueryClientProvider>
+      <ToastManager ref={(r) => { toastRef.current = r; setToastManagerRef(r); }} />
     </View>
   );
+
+  // On web, render full width - same content, no wrapper constraint
+  if (Platform.OS === 'web') {
+    return (
+      <View style={{ height: '100%' as any, width: '100%' }}>
+        {content}
+      </View>
+    );
+  }
+
+  return content;
 }

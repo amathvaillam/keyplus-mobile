@@ -12,3 +12,4 @@ export * from './useAnnouncements';
 export * from './useDocuments';
 export * from './useInvoices';
 export * from './useServices';
+export * from './useNotificationInbox';

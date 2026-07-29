@@ -36,7 +36,20 @@
       "targetSdkVersion": 34,
       "buildToolsVersion": "34.0.0"
     },
-    "web": {},
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./public/favicon.png",
+      "name": "KeyPlus",
+      "shortName": "KeyPlus",
+      "description": "Gestion de résidence - Parking, Véhicules, Invitations, Sécurité",
+      "themeColor": "#1B3A5C",
+      "backgroundColor": "#FFFFFF",
+      "display": "standalone",
+      "orientation": "portrait",
+      "startUrl": "/",
+      "scope": "/"
+    },
     "plugins": [
       [
         "expo-notifications",

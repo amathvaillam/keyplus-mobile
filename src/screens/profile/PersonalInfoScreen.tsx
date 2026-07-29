@@ -6,18 +6,19 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Alert,
   SafeAreaView,
 } from 'react-native';
+import { showAlert } from '@/utils/alert';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors, typography, spacing } from '@/theme';
-import { useAuth } from '@/hooks';
+import { useAuth, useTranslation } from '@/hooks';
 
 export const PersonalInfoScreen = () => {
   const navigation = useNavigation();
   const { user, updateProfile, isUpdatingProfile } = useAuth();
+  const { t } = useTranslation();
 
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState({
@@ -29,7 +30,7 @@ export const PersonalInfoScreen = () => {
 
   const handleSave = () => {
     if (!formData.firstName.trim() || !formData.email.trim()) {
-      Alert.alert('Error', 'Le prénom et l\'email sont obligatoires');
+      showAlert(t('common.error'), t('profile.requiredFields'));
       return;
     }
 
@@ -43,10 +44,10 @@ export const PersonalInfoScreen = () => {
       {
         onSuccess: () => {
           setIsEditing(false);
-          Alert.alert('Success', 'Vos informations ont été mises à jour');
+          showAlert(t('common.success'), t('profile.updateSuccess'));
         },
         onError: (error: any) => {
-          Alert.alert('Error', error.message || 'Impossible de mettre à jour vos informations');
+          showAlert(t('common.error'), error.message || t('profile.updateError'));
         },
       }
     );

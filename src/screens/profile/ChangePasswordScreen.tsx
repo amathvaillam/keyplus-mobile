@@ -7,13 +7,14 @@ import {
   TouchableOpacity,
   SafeAreaView,
   TextInput,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
+import { showAlert } from '@/utils/alert';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors, typography, spacing } from '@/theme';
 import { authRepository } from '@/repositories/AuthRepository';
+import { useTranslation } from '@/hooks';
 
 export const ChangePasswordScreen = () => {
   const navigation = useNavigation();
@@ -24,19 +25,20 @@ export const ChangePasswordScreen = () => {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const { t } = useTranslation();
 
   const validatePassword = (password: string): string | null => {
     if (password.length < 8) {
-      return 'Password must contain at least 8 characters';
+      return t('password.min8Chars');
     }
     if (!/[A-Z]/.test(password)) {
-      return 'Password must contain at least one uppercase letter';
+      return t('password.oneUppercase');
     }
     if (!/[a-z]/.test(password)) {
-      return 'Password must contain at least one lowercase letter';
+      return t('password.oneLowercase');
     }
     if (!/[0-9]/.test(password)) {
-      return 'Password must contain at least one number';
+      return t('password.oneNumber');
     }
     return null;
   };
@@ -44,23 +46,23 @@ export const ChangePasswordScreen = () => {
   const handleChangePassword = async () => {
     // Validation
     if (!currentPassword || !newPassword || !confirmPassword) {
-      Alert.alert('Error', 'Please fill in all fields');
+      showAlert(t('common.error'), t('password.fillAllFields'));
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      Alert.alert('Error', 'New passwords do not match');
+      showAlert(t('common.error'), t('password.passwordsNoMatch'));
       return;
     }
 
     const validationError = validatePassword(newPassword);
     if (validationError) {
-      Alert.alert('Error', validationError);
+      showAlert(t('common.error'), validationError);
       return;
     }
 
     if (currentPassword === newPassword) {
-      Alert.alert('Error', 'Le nouveau mot de passe doit être différent de l\'ancien');
+      showAlert(t('common.error'), t('password.mustBeDifferent'));
       return;
     }
 
@@ -68,12 +70,12 @@ export const ChangePasswordScreen = () => {
     try {
       await authRepository.changePassword(currentPassword, newPassword);
 
-      Alert.alert(
-        'Success',
-        'Your password has been changed successfully',
+      showAlert(
+        t('common.success'),
+        t('password.changeSuccess'),
         [
           {
-            text: 'OK',
+            text: t('common.ok'),
             onPress: () => navigation.goBack(),
           },
         ]
@@ -84,9 +86,9 @@ export const ChangePasswordScreen = () => {
       setNewPassword('');
       setConfirmPassword('');
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.message || 'An error occurred lors du changement de mot de passe'
+      showAlert(
+        t('common.error'),
+        error.message || t('password.changeError')
       );
     } finally {
       setLoading(false);

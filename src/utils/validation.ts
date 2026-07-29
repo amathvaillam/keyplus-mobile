@@ -4,8 +4,8 @@
 
 /**
  * Validation stricte du numéro de téléphone
- * Supporte les formats français et internationaux:
- * - Français: 06 12 34 56 78, 0612345678, +33 6 12 34 56 78
+ * Supporte les formats sénégalais et internationaux:
+ * - Sénégal: 77 123 45 67, 70 123 45 67, +221 77 123 45 67
  * - International: +1 234 567 8900, +44 20 1234 5678
  */
 export const validatePhone = (phone: string): boolean => {
@@ -16,13 +16,13 @@ export const validatePhone = (phone: string): boolean => {
   // Nettoyer le numéro (enlever espaces, tirets, parenthèses)
   const cleanPhone = phone.replace(/[\s\-()]/g, '');
 
-  // Format international avec indicatif pays (+33, +1, etc.)
+  // Format international avec indicatif pays (+221, +33, +1, etc.)
   const internationalRegex = /^\+\d{1,3}\d{6,14}$/;
 
-  // Format français (commence par 0, 10 chiffres)
-  const frenchRegex = /^0[1-9]\d{8}$/;
+  // Format sénégalais local (9 chiffres, commence par 7 ou 3)
+  const senegalRegex = /^[73]\d{8}$/;
 
-  return internationalRegex.test(cleanPhone) || frenchRegex.test(cleanPhone);
+  return internationalRegex.test(cleanPhone) || senegalRegex.test(cleanPhone);
 };
 
 /**
@@ -184,7 +184,7 @@ export const ValidationMessages = {
   phone: {
     required: 'Phone number is required',
     invalid:
-      'Format invalide. Exemples valides: 06 12 34 56 78, +33 6 12 34 56 78',
+      'Format invalide. Exemples: 77 123 45 67, +221 77 123 45 67',
   },
   email: {
     required: "Email is required",

@@ -9,12 +9,13 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
-  Alert,
   Animated,
-  Dimensions,
+  Image,
+  useWindowDimensions,
 } from 'react-native';
+import { USE_NATIVE_DRIVER } from '@/utils/animation';
+import { showAlert } from '@/utils/alert';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth, useBiometric, useTranslation } from '@/hooks';
 import { colors } from '@/theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -23,81 +24,8 @@ import { storageService } from '@/services/storage.service';
 import { authRepository } from '@/repositories/AuthRepository';
 import { useQueryClient } from '@tanstack/react-query';
 
-const { width } = Dimensions.get('window');
-
-// Composant pour les lignes de parking animées
-const ParkingLine = ({ delay = 0 }: { delay?: number }) => {
-  const translateY = useRef(new Animated.Value(-100)).current;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(translateY, {
-          toValue: 600,
-          duration: 3000,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-  }, []);
-
-  return (
-    <Animated.View
-      style={[
-        styles.parkingLine,
-        {
-          transform: [{ translateY }],
-        },
-      ]}
-    />
-  );
-};
-
-// Composant pour les icônes de voiture flottantes
-const FloatingCar = ({ delay = 0, direction = 'left' }: { delay?: number; direction?: 'left' | 'right' }) => {
-  const translateX = useRef(new Animated.Value(direction === 'left' ? -50 : width + 50)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.parallel([
-          Animated.timing(opacity, {
-            toValue: 0.1,
-            duration: 500,
-            useNativeDriver: true,
-          }),
-          Animated.timing(translateX, {
-            toValue: direction === 'left' ? width + 50 : -50,
-            duration: 8000,
-            useNativeDriver: true,
-          }),
-        ]),
-        Animated.timing(opacity, {
-          toValue: 0,
-          duration: 500,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-  }, []);
-
-  return (
-    <Animated.View
-      style={[
-        styles.floatingCar,
-        {
-          transform: [{ translateX }],
-          opacity,
-        },
-      ]}
-    >
-      <Ionicons name="car" size={24} color={colors.primary[300]} />
-    </Animated.View>
-  );
-};
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const logoSource = require('../../assets/residence-plus-logo-icon.jpeg');
 
 const SAVED_EMAIL_KEY = '@saved_email';
 
@@ -116,30 +44,22 @@ export const LoginScreen = () => {
 
   // Animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(50)).current;
-  const scaleAnim = useRef(new Animated.Value(0.9)).current;
+  const slideAnim = useRef(new Animated.Value(30)).current;
 
   useEffect(() => {
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 800,
-        useNativeDriver: true,
+        duration: 700,
+        useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(slideAnim, {
         toValue: 0,
-        duration: 600,
-        useNativeDriver: true,
-      }),
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        friction: 8,
-        tension: 40,
-        useNativeDriver: true,
+        duration: 500,
+        useNativeDriver: USE_NATIVE_DRIVER,
       }),
     ]).start();
 
-    // Charger l'email sauvegardé
     loadSavedEmail();
   }, []);
 
@@ -156,7 +76,7 @@ export const LoginScreen = () => {
 
   const handleBiometricLogin = async () => {
     if (!isAvailable || !isEnabled) {
-      Alert.alert(t('common.error'), t('auth.biometricError'));
+      showAlert(t('common.error'), t('auth.biometricError'));
       return;
     }
 
@@ -166,39 +86,31 @@ export const LoginScreen = () => {
       const result = await authenticate(t('auth.biometricPrompt'));
 
       if (result.success) {
-        // Récupérer le token sauvegardé
         const savedToken = await BiometricAuthService.getToken();
 
         if (!savedToken) {
-          Alert.alert(
-            'Error',
-            'No account configured for biometric authentication. Please sign in first with your password.'
+          showAlert(
+            t('common.error'),
+            t('auth.noAccountConfigured')
           );
           return;
         }
 
-        // Restaurer la session avec le token
         await storageService.saveAccessToken(savedToken);
-
-        // Recharger le profil utilisateur
         const userProfile = await authRepository.getProfile();
         await storageService.saveUser(userProfile);
 
-        // Mettre à jour le cache React Query
         queryClient.setQueryData(['user', 'profile'], userProfile);
         queryClient.invalidateQueries({ queryKey: ['user', 'profile'] });
-
-        // L'utilisateur sera automatiquement redirigé car useAuth va détecter qu'il est connecté
       } else if (result.error && result.error !== 'Authentication cancelled') {
-        Alert.alert('Error', result.error);
+        showAlert(t('common.error'), result.error);
       }
     } catch (error: any) {
       console.error('Biometric login error:', error);
       const errorMessage = typeof error?.message === 'string'
         ? error.message
         : 'Your session has expired. Please sign in again with your password.';
-      Alert.alert('Error', errorMessage);
-      // Nettoyer le token expiré
+      showAlert(t('common.error'), errorMessage);
       await BiometricAuthService.clearToken();
     } finally {
       setIsBiometricLoading(false);
@@ -241,7 +153,6 @@ export const LoginScreen = () => {
         { email, password },
         {
           onSuccess: async (data) => {
-            // Sauvegarder l'email et le token pour l'authentification biométrique
             if (isEnabled) {
               await AsyncStorage.setItem(SAVED_EMAIL_KEY, email);
               await BiometricAuthService.saveToken(data.accessToken);
@@ -251,7 +162,7 @@ export const LoginScreen = () => {
             const errorMessage = typeof error?.message === 'string'
               ? error.message
               : error?.error || t('auth.incorrectCredentials');
-            Alert.alert(t('auth.loginError'), errorMessage);
+            showAlert(t('auth.loginError'), errorMessage);
           },
         }
       );
@@ -260,471 +171,269 @@ export const LoginScreen = () => {
     }
   };
 
+  const { width: screenWidth } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && screenWidth >= 768;
+
   return (
     <View style={styles.container}>
-      {/* Background Gradient */}
-      <LinearGradient
-        colors={[colors.primary[900], colors.primary[700], colors.primary[600]]}
-        style={StyleSheet.absoluteFill}
-      >
-        {/* Parking Lines Animation */}
-        <ParkingLine delay={0} />
-        <ParkingLine delay={1000} />
-        <ParkingLine delay={2000} />
-
-        {/* Floating Cars */}
-        <FloatingCar delay={0} direction="left" />
-        <FloatingCar delay={4000} direction="right" />
-
-        {/* Decorative Circles */}
-        <View style={[styles.decorativeCircle, styles.circle1]} />
-        <View style={[styles.decorativeCircle, styles.circle2]} />
-      </LinearGradient>
-
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            isDesktop && styles.scrollContentDesktop,
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Logo Section with Animation */}
-          <Animated.View
-            style={[
-              styles.logoSection,
-              {
-                opacity: fadeAnim,
-                transform: [{ translateY: slideAnim }, { scale: scaleAnim }],
-              },
-            ]}
-          >
-            {/* Logo with Parking Icon */}
-            <View style={styles.logoContainer}>
-              <LinearGradient
-                colors={[colors.primary[500], colors.primary[600]]}
-                style={styles.logoCircle}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-              >
-                <View style={styles.parkingIconContainer}>
-                  <Ionicons name="car-sport" size={32} color="#ffffff" />
-                  <View style={styles.parkingDots}>
-                    <View style={styles.parkingDot} />
-                    <View style={styles.parkingDot} />
-                    <View style={styles.parkingDot} />
+          <View style={isDesktop ? styles.desktopContent : styles.mobileContent}>
+            {/* Logo Section */}
+            <Animated.View
+              style={[
+                styles.logoSection,
+                {
+                  opacity: fadeAnim,
+                  transform: [{ translateY: slideAnim }],
+                },
+              ]}
+            >
+              <Image
+                source={logoSource}
+                style={styles.logoImage}
+                resizeMode="contain"
+              />
+              <Text style={styles.appTitle}>
+                <Text style={styles.appTitleDark}>Residence </Text>
+                <Text style={styles.appTitleBlue}>Plus</Text>
+              </Text>
+              <Text style={styles.appSubtitle}>SMART LIVING</Text>
+            </Animated.View>
+
+            {/* Form Card */}
+            <Animated.View
+              style={[
+                styles.formCard,
+                {
+                  opacity: fadeAnim,
+                  transform: [{ translateY: slideAnim }],
+                },
+              ]}
+            >
+              {/* Email Input */}
+              <View style={styles.inputGroup}>
+                <View style={[styles.inputWrapper, emailError && styles.inputError]}>
+                  <View style={styles.inputIconContainer}>
+                    <Ionicons name="mail-outline" size={18} color="#8E9AAF" />
                   </View>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Email or Phone"
+                    placeholderTextColor="#A0AEC0"
+                    value={email}
+                    onChangeText={(text) => {
+                      setEmail(text);
+                      if (emailError) validateEmail(text);
+                    }}
+                    onBlur={() => validateEmail(email)}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoComplete="email"
+                    editable={!isLoggingIn}
+                  />
                 </View>
-              </LinearGradient>
-
-              {/* Animated Ring */}
-              <View style={styles.logoRing} />
-            </View>
-
-            <Text style={styles.appTitle}>KeyPlus Parking</Text>
-            <Text style={styles.appSubtitle}>{t('auth.appSubtitle')}</Text>
-
-            {/* Security Badge */}
-            <View style={styles.securityBadge}>
-              <Ionicons name="shield-checkmark" size={14} color={colors.secondary[500]} />
-              <Text style={styles.securityText}>{t('auth.secureConnection')}</Text>
-            </View>
-          </Animated.View>
-
-          {/* Login Card with Glassmorphism */}
-          <Animated.View
-            style={[
-              styles.loginCardWrapper,
-              {
-                opacity: fadeAnim,
-                transform: [{ translateY: slideAnim }],
-              },
-            ]}
-          >
-            <View style={styles.glassEffect}>
-              <LinearGradient
-                colors={['rgba(255, 255, 255, 0.95)', 'rgba(255, 255, 255, 0.85)']}
-                style={styles.loginCard}
-              >
-                {/* Email Input */}
-                <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>{t('auth.emailAddress')}</Text>
-                  <View style={[styles.inputWrapper, emailError && styles.inputError]}>
-                    <View style={styles.inputIconContainer}>
-                      <Ionicons name="mail" size={20} color={colors.primary[500]} />
-                    </View>
-                    <TextInput
-                      style={styles.input}
-                      placeholder={t('auth.emailPlaceholder')}
-                      placeholderTextColor={colors.gray[400]}
-                      value={email}
-                      onChangeText={(text) => {
-                        setEmail(text);
-                        if (emailError) validateEmail(text);
-                      }}
-                      onBlur={() => validateEmail(email)}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      autoComplete="email"
-                      editable={!isLoggingIn}
-                    />
-                    {email && !emailError && (
-                      <Ionicons name="checkmark-circle" size={20} color={colors.secondary[500]} style={styles.validIcon} />
-                    )}
+                {emailError ? (
+                  <View style={styles.errorContainer}>
+                    <Ionicons name="alert-circle" size={14} color={colors.error[500]} />
+                    <Text style={styles.errorText}>{emailError}</Text>
                   </View>
-                  {emailError ? (
-                    <View style={styles.errorContainer}>
-                      <Ionicons name="alert-circle" size={14} color={colors.error} />
-                      <Text style={styles.errorText}>{emailError}</Text>
-                    </View>
-                  ) : null}
+                ) : null}
+              </View>
+
+              {/* Password Input */}
+              <View style={styles.inputGroup}>
+                <View style={[styles.inputWrapper, passwordError && styles.inputError]}>
+                  <View style={styles.inputIconContainer}>
+                    <Ionicons name="lock-closed-outline" size={18} color="#8E9AAF" />
+                  </View>
+                  <TextInput
+                    style={styles.input}
+                    placeholder={t('auth.passwordPlaceholder')}
+                    placeholderTextColor="#A0AEC0"
+                    value={password}
+                    onChangeText={(text) => {
+                      setPassword(text);
+                      if (passwordError) validatePassword(text);
+                    }}
+                    onBlur={() => validatePassword(password)}
+                    secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    autoComplete="password"
+                    editable={!isLoggingIn}
+                  />
+                  <TouchableOpacity
+                    onPress={() => setShowPassword(!showPassword)}
+                    style={styles.eyeIcon}
+                    disabled={isLoggingIn}
+                  >
+                    <Ionicons
+                      name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                      size={18}
+                      color="#A0AEC0"
+                    />
+                  </TouchableOpacity>
                 </View>
-
-                {/* Password Input */}
-                <View style={styles.inputGroup}>
-                  <Text style={styles.inputLabel}>{t('auth.password')}</Text>
-                  <View style={[styles.inputWrapper, passwordError && styles.inputError]}>
-                    <View style={styles.inputIconContainer}>
-                      <Ionicons name="lock-closed" size={20} color={colors.primary[500]} />
-                    </View>
-                    <TextInput
-                      style={styles.input}
-                      placeholder={t('auth.passwordPlaceholder')}
-                      placeholderTextColor={colors.gray[400]}
-                      value={password}
-                      onChangeText={(text) => {
-                        setPassword(text);
-                        if (passwordError) validatePassword(text);
-                      }}
-                      onBlur={() => validatePassword(password)}
-                      secureTextEntry={!showPassword}
-                      autoCapitalize="none"
-                      autoComplete="password"
-                      editable={!isLoggingIn}
-                    />
-                    <TouchableOpacity
-                      onPress={() => setShowPassword(!showPassword)}
-                      style={styles.eyeIcon}
-                      disabled={isLoggingIn}
-                    >
-                      <Ionicons
-                        name={showPassword ? 'eye-off' : 'eye'}
-                        size={20}
-                        color={colors.gray[400]}
-                      />
-                    </TouchableOpacity>
-                  </View>
+                <View style={styles.passwordRow}>
                   {passwordError ? (
                     <View style={styles.errorContainer}>
-                      <Ionicons name="alert-circle" size={14} color={colors.error} />
+                      <Ionicons name="alert-circle" size={14} color={colors.error[500]} />
                       <Text style={styles.errorText}>{passwordError}</Text>
                     </View>
-                  ) : null}
-                </View>
-
-                {/* Remember Me & Forgot Password */}
-                <View style={styles.optionsRow}>
-                  <TouchableOpacity style={styles.rememberMe}>
-                    <View style={styles.checkbox}>
-                      <LinearGradient
-                        colors={[colors.primary[500], colors.primary[600]]}
-                        style={styles.checkboxGradient}
-                      >
-                        <Ionicons name="checkmark" size={12} color="#ffffff" />
-                      </LinearGradient>
-                    </View>
-                    <Text style={styles.rememberText}>{t('auth.rememberMe')}</Text>
-                  </TouchableOpacity>
+                  ) : <View />}
                   <TouchableOpacity>
-                    <Text style={styles.forgotText}>{t('auth.forgotPassword')}</Text>
+                    <Text style={styles.forgotText}>Forgot Password?</Text>
                   </TouchableOpacity>
                 </View>
+              </View>
 
-                {/* Login Button */}
-                <TouchableOpacity
-                  style={[styles.loginButton, isLoggingIn && styles.loginButtonDisabled]}
-                  onPress={handleLogin}
-                  disabled={isLoggingIn}
-                  activeOpacity={0.8}
-                >
-                  <LinearGradient
-                    colors={[colors.primary[500], colors.primary[600]]}
-                    style={styles.loginButtonGradient}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
+              {/* Login Button */}
+              <TouchableOpacity
+                style={[styles.loginButton, isLoggingIn && styles.loginButtonDisabled]}
+                onPress={handleLogin}
+                disabled={isLoggingIn}
+                activeOpacity={0.8}
+              >
+                {isLoggingIn ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text style={styles.loginButtonText}>Log In</Text>
+                )}
+              </TouchableOpacity>
+
+              {/* Biometric Login */}
+              {isAvailable && isEnabled && !isLoggingIn && (
+                <View style={styles.biometricSection}>
+                  <View style={styles.dividerContainer}>
+                    <View style={styles.dividerLine} />
+                    <Text style={styles.dividerText}>OR</Text>
+                    <View style={styles.dividerLine} />
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.biometricButton, isBiometricLoading && styles.biometricButtonDisabled]}
+                    onPress={handleBiometricLogin}
+                    activeOpacity={0.7}
+                    disabled={isBiometricLoading}
                   >
-                    {isLoggingIn ? (
-                      <ActivityIndicator color="#ffffff" />
+                    {isBiometricLoading ? (
+                      <ActivityIndicator color="#2D6DAF" />
                     ) : (
                       <>
-                        <Text style={styles.loginButtonText}>{t('auth.signIn')}</Text>
-                        <Ionicons name="arrow-forward" size={20} color="#ffffff" />
+                        <Ionicons name="finger-print" size={22} color="#2D6DAF" />
+                        <Text style={styles.biometricButtonText}>
+                          {t('auth.biometricLogin') || 'Sign in with biometrics'}
+                        </Text>
                       </>
                     )}
-                  </LinearGradient>
-                </TouchableOpacity>
-
-                {/* Biometric Login Button */}
-                {isAvailable && isEnabled && !isLoggingIn && (
-                  <View style={styles.biometricSection}>
-                    <View style={styles.dividerContainer}>
-                      <View style={styles.dividerLine} />
-                      <Text style={styles.dividerText}>OU</Text>
-                      <View style={styles.dividerLine} />
-                    </View>
-                    <TouchableOpacity
-                      style={[styles.biometricButton, isBiometricLoading && styles.biometricButtonDisabled]}
-                      onPress={handleBiometricLogin}
-                      activeOpacity={0.7}
-                      disabled={isBiometricLoading}
-                    >
-                      {isBiometricLoading ? (
-                        <ActivityIndicator color={colors.primary[500]} />
-                      ) : (
-                        <>
-                          <Ionicons name="finger-print" size={28} color={colors.primary[500]} />
-                          <Text style={styles.biometricButtonText}>
-                            Sign in avec la biométrie
-                          </Text>
-                        </>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {/* Features Section */}
-                <View style={styles.featuresSection}>
-                  <View style={styles.featureItem}>
-                    <View style={[styles.featureIcon, { backgroundColor: colors.primary[50] }]}>
-                      <Ionicons name="locate" size={18} color={colors.primary[600]} />
-                    </View>
-                    <Text style={styles.featureText}>{t('auth.find')}</Text>
-                  </View>
-                  <View style={styles.featureItem}>
-                    <View style={[styles.featureIcon, { backgroundColor: colors.secondary[50] }]}>
-                      <Ionicons name="car-sport" size={18} color={colors.secondary[600]} />
-                    </View>
-                    <Text style={styles.featureText}>{t('auth.manage')}</Text>
-                  </View>
-                  <View style={styles.featureItem}>
-                    <View style={[styles.featureIcon, { backgroundColor: colors.primary[50] }]}>
-                      <Ionicons name="qr-code" size={18} color={colors.primary[600]} />
-                    </View>
-                    <Text style={styles.featureText}>{t('auth.access')}</Text>
-                  </View>
+                  </TouchableOpacity>
                 </View>
-              </LinearGradient>
-            </View>
-          </Animated.View>
-
-          {/* Footer */}
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>
-              {t('auth.noAccount')}?{' '}
-              <Text style={styles.footerLink}>{t('auth.createAccount')}</Text>
-            </Text>
+              )}
+            </Animated.View>
           </View>
-
-          {/* Security Footer */}
-          <View style={styles.securityFooter}>
-            <View style={styles.securityItem}>
-              <Ionicons name="shield-checkmark" size={14} color="rgba(255,255,255,0.7)" />
-              <Text style={styles.securityFooterText}>SSL</Text>
-            </View>
-            <View style={styles.securityDivider} />
-            <View style={styles.securityItem}>
-              <Ionicons name="lock-closed" size={14} color="rgba(255,255,255,0.7)" />
-              <Text style={styles.securityFooterText}>{t('auth.encrypted')}</Text>
-            </View>
-            <View style={styles.securityDivider} />
-            <View style={styles.securityItem}>
-              <Ionicons name="checkmark-done" size={14} color="rgba(255,255,255,0.7)" />
-              <Text style={styles.securityFooterText}>{t('auth.gdpr')}</Text>
-            </View>
-          </View>
-
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
   );
 };
 
+// Colors matching the mockup
+const BLUE = '#2D6DAF';
+const DARK_TEXT = '#2C3E50';
+const LIGHT_BLUE = '#3AADDB';
+const GRAY_SUBTITLE = '#7B8CA3';
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#FFFFFF',
   },
   keyboardView: {
     flex: 1,
   },
   scrollContent: {
     flexGrow: 1,
-    padding: 20,
-    paddingTop: 60,
+    justifyContent: 'center',
+    padding: 24,
+  },
+  scrollContentDesktop: {
+    paddingVertical: 40,
+  },
+  desktopContent: {
+    width: '100%',
+    maxWidth: 400,
+    alignSelf: 'center',
+  },
+  mobileContent: {
+    width: '100%',
   },
 
-  // Parking Lines
-  parkingLine: {
-    position: 'absolute',
-    width: width,
-    height: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    left: 0,
-  },
-
-  // Floating Cars
-  floatingCar: {
-    position: 'absolute',
-    top: 100,
-  },
-
-  // Decorative Circles
-  decorativeCircle: {
-    position: 'absolute',
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-  },
-  circle1: {
-    top: -100,
-    right: -50,
-  },
-  circle2: {
-    bottom: -100,
-    left: -50,
-  },
-
-  // Logo Section
+  // Logo
   logoSection: {
     alignItems: 'center',
-    marginBottom: 32,
-  },
-  logoContainer: {
-    position: 'relative',
-    marginBottom: 20,
-  },
-  logoCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 24,
-    alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primary[900],
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    elevation: 12,
-  },
-  parkingIconContainer: {
-    alignItems: 'center',
-  },
-  parkingDots: {
-    flexDirection: 'row',
-    gap: 4,
-    marginTop: 4,
-  },
-  parkingDot: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.6)',
-  },
-  logoRing: {
-    position: 'absolute',
-    width: 90,
-    height: 90,
-    borderRadius: 27,
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-    top: -5,
-    left: -5,
-  },
-  appTitle: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: '#ffffff',
-    marginBottom: 8,
-    letterSpacing: 0.5,
-  },
-  appSubtitle: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.8)',
-    fontWeight: '500',
-  },
-  securityBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(34, 197, 94, 0.15)',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    marginTop: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(34, 197, 94, 0.3)',
-  },
-  securityText: {
-    fontSize: 12,
-    color: colors.secondary[400],
-    fontWeight: '600',
-  },
-
-  // Login Card
-  loginCardWrapper: {
-    marginBottom: 24,
-  },
-  glassEffect: {
-    borderRadius: 32,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 20 },
-    shadowOpacity: 0.25,
-    shadowRadius: 30,
-    elevation: 20,
-  },
-  loginCard: {
-    padding: 28,
-    borderRadius: 32,
-  },
-  welcomeSection: {
     marginBottom: 28,
   },
-  welcomeTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: colors.gray[900],
+  logoImage: {
+    width: 90,
+    height: 90,
     marginBottom: 8,
   },
-  welcomeSubtitle: {
-    fontSize: 15,
-    color: colors.gray[600],
-    lineHeight: 22,
+  appTitle: {
+    fontSize: 24,
+    marginBottom: 0,
+    textAlign: 'center',
+  },
+  appTitleDark: {
+    fontWeight: '400',
+    color: DARK_TEXT,
+  },
+  appTitleBlue: {
+    fontWeight: '700',
+    color: LIGHT_BLUE,
+  },
+  appSubtitle: {
+    fontSize: 11,
+    color: GRAY_SUBTITLE,
+    fontWeight: '600',
+    letterSpacing: 3,
+    textAlign: 'center',
+    marginTop: 2,
   },
 
-  // Input Group
-  inputGroup: {
-    marginBottom: 20,
+  // Form Card
+  formCard: {
+    backgroundColor: '#EDF1F7',
+    borderRadius: 24,
+    paddingHorizontal: 24,
+    paddingVertical: 28,
   },
-  inputLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: colors.gray[700],
-    marginBottom: 10,
-    marginLeft: 4,
+
+  // Input
+  inputGroup: {
+    marginBottom: 14,
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 56,
-    borderWidth: 2,
-    borderColor: colors.gray[200],
-    borderRadius: 16,
-    backgroundColor: colors.gray[50],
+    height: 50,
+    borderWidth: 1,
+    borderColor: '#D1D9E6',
+    borderRadius: 25,
+    backgroundColor: '#FFFFFF',
   },
   inputError: {
-    borderColor: colors.error,
-    backgroundColor: '#fef2f2',
+    borderColor: colors.error[500],
+    backgroundColor: '#FEF2F2',
   },
   inputIconContainer: {
     width: 44,
@@ -735,202 +444,99 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     height: '100%',
-    paddingHorizontal: 4,
-    fontSize: 16,
-    color: colors.gray[900],
-    fontWeight: '500',
-  },
-  validIcon: {
-    marginRight: 14,
+    paddingRight: 14,
+    fontSize: 14,
+    color: DARK_TEXT,
   },
   eyeIcon: {
-    width: 44,
+    width: 40,
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  passwordRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
   },
   errorContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-    marginLeft: 4,
+    gap: 4,
+    marginTop: 6,
+    marginLeft: 14,
   },
   errorText: {
-    fontSize: 13,
-    color: colors.error,
+    fontSize: 12,
+    color: colors.error[500],
     fontWeight: '500',
   },
 
-  // Options Row
-  optionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 28,
-  },
-  rememberMe: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
-  checkboxGradient: {
-    width: '100%',
-    height: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rememberText: {
-    fontSize: 14,
-    color: colors.gray[700],
-    fontWeight: '500',
-  },
+  // Forgot Password
   forgotText: {
-    fontSize: 14,
-    color: colors.primary[600],
+    fontSize: 13,
+    color: BLUE,
     fontWeight: '600',
   },
 
   // Login Button
   loginButton: {
-    height: 56,
-    borderRadius: 16,
-    overflow: 'hidden',
-    marginBottom: 28,
-    shadowColor: colors.primary[600],
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 8,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: BLUE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 10,
   },
   loginButtonDisabled: {
     opacity: 0.6,
   },
-  loginButtonGradient: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
   loginButtonText: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: '#ffffff',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
 
   // Biometric Section
   biometricSection: {
-    marginTop: 16,
-    marginBottom: 16,
+    marginTop: 20,
   },
   dividerContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    backgroundColor: '#E2E8F0',
   },
   dividerText: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.6)',
+    fontSize: 12,
+    color: '#A0AEC0',
     fontWeight: '600',
-    marginHorizontal: 12,
+    marginHorizontal: 10,
   },
   biometricButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.4)',
-    borderRadius: 16,
-    paddingVertical: 14,
+    backgroundColor: '#F7FAFC',
+    borderWidth: 1,
+    borderColor: '#D1D9E6',
+    borderRadius: 25,
+    paddingVertical: 12,
     paddingHorizontal: 20,
-    gap: 10,
+    gap: 8,
   },
   biometricButtonText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.primary[500],
+    fontSize: 14,
+    fontWeight: '600',
+    color: BLUE,
   },
   biometricButtonDisabled: {
     opacity: 0.6,
-  },
-
-  // Features Section
-  featuresSection: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingTop: 24,
-    borderTopWidth: 1,
-    borderTopColor: colors.gray[200],
-  },
-  featureItem: {
-    alignItems: 'center',
-    gap: 8,
-  },
-  featureIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  featureText: {
-    fontSize: 12,
-    color: colors.gray[700],
-    fontWeight: '600',
-  },
-
-  // Footer
-  footer: {
-    alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 16,
-  },
-  footerText: {
-    fontSize: 14,
-    color: 'rgba(255, 255, 255, 0.9)',
-    fontWeight: '500',
-  },
-  footerLink: {
-    color: '#ffffff',
-    fontWeight: '700',
-    textDecorationLine: 'underline',
-  },
-
-  // Security Footer
-  securityFooter: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 16,
-  },
-  securityItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  securityDivider: {
-    width: 1,
-    height: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.3)',
-  },
-  securityFooterText: {
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.7)',
-    fontWeight: '600',
   },
 });

@@ -26,3 +26,6 @@ export * from './invoice.types';
 
 // Service
 export * from './service.types';
+
+// Notification
+export * from './notification.types';

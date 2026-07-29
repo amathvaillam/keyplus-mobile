@@ -1,101 +1,116 @@
-import { useState, useCallback, useMemo } from 'react';
-import { ResidenceDocument, DocumentCategory } from '@/types/document.types';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { socketService } from '@/services/socket.service';
+import { documentRepository, GedDocument } from '@/repositories/DocumentRepository';
 
-const MOCK_DOCUMENTS: ResidenceDocument[] = [
-  {
-    id: 'doc-1',
-    name: 'Homeowners Handbook',
-    description: 'Scheduled HVAC maintenance this coming Monday...',
-    category: 'residence',
-    fileType: 'pdf',
-    fileSize: '5.2 MB',
-    uploadDate: new Date().toISOString(),
-  },
-  {
-    id: 'doc-2',
-    name: '2024 Association Fees',
-    description: 'Annual association fee breakdown and payment schedule',
-    category: 'payments',
-    fileType: 'pdf',
-    fileSize: '0.8 MB',
-    uploadDate: new Date(Date.now() - 86400000).toISOString(),
-  },
-  {
-    id: 'doc-3',
-    name: 'Lease Agreement',
-    description: 'Residential lease agreement for unit 352A',
-    category: 'residence',
-    fileType: 'pdf',
-    fileSize: '0.68 MB',
-    uploadDate: new Date(Date.now() - 30 * 86400000).toISOString(),
-  },
-  {
-    id: 'doc-4',
-    name: 'Visitor Rules and Policies',
-    description: 'Guidelines for visitors and guest access',
-    category: 'residence',
-    fileType: 'pdf',
-    fileSize: '0.68 MB',
-    uploadDate: new Date(Date.now() - 30 * 86400000).toISOString(),
-  },
-  {
-    id: 'doc-5',
-    name: 'Pet Registration',
-    description: 'Pet registration form and policies',
-    category: 'residence',
-    fileType: 'pdf',
-    fileSize: '0.4 MB',
-    uploadDate: new Date(Date.now() - 60 * 86400000).toISOString(),
-  },
-  {
-    id: 'doc-6',
-    name: 'Utilities Payment Receipt',
-    description: 'Monthly utilities payment confirmation',
-    category: 'payments',
-    fileType: 'pdf',
-    fileSize: '2.4 MB',
-    uploadDate: new Date(Date.now() - 10 * 86400000).toISOString(),
-  },
-];
+const DOCUMENTS_KEY = 'documents';
 
 export const useDocuments = () => {
-  const [documents] = useState<ResidenceDocument[]>(MOCK_DOCUMENTS);
+  const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<'all' | DocumentCategory>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'residence' | 'myDocs'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
 
+  const { data: documents = [], isLoading, refetch } = useQuery({
+    queryKey: [DOCUMENTS_KEY],
+    queryFn: () => documentRepository.getAll(),
+    staleTime: 60 * 1000,
+  });
+
+  // Socket listeners pour mise à jour temps réel
+  useEffect(() => {
+    const handleRefresh = () => {
+      queryClient.invalidateQueries({ queryKey: [DOCUMENTS_KEY] });
+    };
+
+    socketService.on('document:created', handleRefresh);
+    socketService.on('document:updated', handleRefresh);
+    socketService.on('document:deleted', handleRefresh);
+
+    return () => {
+      socketService.off('document:created', handleRefresh);
+      socketService.off('document:updated', handleRefresh);
+      socketService.off('document:deleted', handleRefresh);
+    };
+  }, [queryClient]);
+
+  // Séparer par visibilité
+  const publicDocs = useMemo(
+    () => documents.filter((d) => d.visibility === 'public' || d.isPublic),
+    [documents]
+  );
+
+  const myDocs = useMemo(
+    () => documents.filter((d) => d.visibility === 'unit' || d.visibility === 'private'),
+    [documents]
+  );
+
+  // Documents filtrés selon onglet + catégorie + recherche
   const filteredDocuments = useMemo(() => {
-    let filtered = documents;
-    if (activeTab !== 'all') {
-      filtered = filtered.filter(d => d.category === activeTab);
+    let filtered =
+      activeTab === 'residence' ? publicDocs :
+      activeTab === 'myDocs' ? myDocs :
+      documents;
+
+    if (categoryFilter) {
+      filtered = filtered.filter((d) => d.category === categoryFilter);
     }
+
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      filtered = filtered.filter(d =>
-        d.name.toLowerCase().includes(q) || d.description.toLowerCase().includes(q)
+      filtered = filtered.filter(
+        (d) =>
+          d.title.toLowerCase().includes(q) ||
+          (d.description && d.description.toLowerCase().includes(q))
       );
     }
-    return filtered;
-  }, [documents, activeTab, searchQuery]);
 
+    return filtered;
+  }, [documents, publicDocs, myDocs, activeTab, categoryFilter, searchQuery]);
+
+  // Catégories disponibles (dynamiques depuis les données)
+  const categories = useMemo(() => {
+    const source =
+      activeTab === 'residence' ? publicDocs :
+      activeTab === 'myDocs' ? myDocs :
+      documents;
+    const cats = new Set(source.map((d) => d.category));
+    return Array.from(cats).sort();
+  }, [documents, publicDocs, myDocs, activeTab]);
+
+  // 3 fichiers les plus récents
   const recentFiles = useMemo(() => {
     return [...documents]
-      .sort((a, b) => new Date(b.uploadDate).getTime() - new Date(a.uploadDate).getTime())
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       .slice(0, 3);
   }, [documents]);
 
   const getDocumentById = useCallback(
-    (id: string) => documents.find(d => d.id === id),
+    (id: string) => documents.find((d) => d.id === id),
     [documents]
+  );
+
+  const getDownloadUrl = useCallback(
+    (id: string) => documentRepository.getDownloadUrl(id),
+    []
   );
 
   return {
     documents,
+    publicDocs,
+    myDocs,
     filteredDocuments,
     recentFiles,
+    categories,
+    isLoading,
+    refetch,
     searchQuery,
     setSearchQuery,
     activeTab,
     setActiveTab,
+    categoryFilter,
+    setCategoryFilter,
     getDocumentById,
+    getDownloadUrl,
   };
 };

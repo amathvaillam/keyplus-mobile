@@ -1,13 +1,35 @@
-import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const TOKEN_KEY = 'keyplus_access_token';
 const REFRESH_TOKEN_KEY = 'keyplus_refresh_token';
 const USER_KEY = 'keyplus_user';
 
+// Web fallback for SecureStore using localStorage
+const SecureStoreWeb = {
+  async setItemAsync(key: string, value: string): Promise<void> {
+    localStorage.setItem(key, value);
+  },
+  async getItemAsync(key: string): Promise<string | null> {
+    return localStorage.getItem(key);
+  },
+  async deleteItemAsync(key: string): Promise<void> {
+    localStorage.removeItem(key);
+  },
+};
+
+// Conditionally import SecureStore only on native
+let SecureStore: typeof SecureStoreWeb;
+if (Platform.OS === 'web') {
+  SecureStore = SecureStoreWeb;
+} else {
+  SecureStore = require('expo-secure-store');
+}
+
 /**
  * Storage service pour gérer les tokens et données utilisateur de manière sécurisée
  * Utilise SecureStore pour les tokens sensibles et AsyncStorage pour les autres données
+ * Sur web, utilise localStorage comme fallback pour SecureStore
  */
 class StorageService {
   /**

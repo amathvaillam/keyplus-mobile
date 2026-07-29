@@ -7,110 +7,141 @@ import {
   SafeAreaView,
   ScrollView,
   TouchableOpacity,
-  FlatList,
+  ActivityIndicator,
+  Linking,
+  RefreshControl,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors, typography, spacing } from '@/theme';
 import { useDocuments, useTranslation } from '@/hooks';
-import { ResidenceDocument } from '@/types/document.types';
+import { GedDocument } from '@/repositories/DocumentRepository';
+import { documentRepository } from '@/repositories/DocumentRepository';
 
-const getDocIcon = (fileType: string): string => {
-  switch (fileType) {
-    case 'pdf': return 'document-text-outline';
-    case 'image': return 'image-outline';
-    case 'doc': return 'document-outline';
-    default: return 'document-outline';
-  }
+const CATEGORY_LABELS: Record<string, Record<string, string>> = {
+  fr: {
+    general: 'Général',
+    legal: 'Juridique',
+    financial: 'Financier',
+    technical: 'Technique',
+    rules: 'Règlement',
+    minutes: 'PV',
+    insurance: 'Assurances',
+    contracts: 'Contrats',
+  },
+  en: {
+    general: 'General',
+    legal: 'Legal',
+    financial: 'Financial',
+    technical: 'Technical',
+    rules: 'Rules',
+    minutes: 'Minutes',
+    insurance: 'Insurance',
+    contracts: 'Contracts',
+  },
 };
 
-const getFileTypeBadgeColor = (fileType: string) => {
-  switch (fileType) {
-    case 'pdf': return { bg: '#FEF3E2', text: '#E8792B' };
-    case 'doc': return { bg: '#DBEAFE', text: '#2563EB' };
-    case 'image': return { bg: '#DCFCE7', text: '#16A34A' };
-    default: return { bg: colors.neutral[100], text: colors.neutral[500] };
-  }
+const TYPE_ICONS: Record<string, string> = {
+  PDF: 'document-text-outline',
+  Word: 'document-outline',
+  Excel: 'grid-outline',
+  Image: 'image-outline',
+  Video: 'videocam-outline',
+  Document: 'document-outline',
 };
 
-const getCategoryColor = (category: string) => {
-  switch (category) {
-    case 'residence': return { bg: colors.primary[50], text: colors.primary[500] };
-    case 'payments': return { bg: '#FEF3E2', text: '#E8792B' };
-    default: return { bg: colors.neutral[100], text: colors.neutral[500] };
-  }
+const CATEGORY_COLORS: Record<string, string> = {
+  general: '#6366F1',
+  legal: '#8B5CF6',
+  financial: '#F59E0B',
+  technical: '#3B82F6',
+  rules: '#10B981',
+  minutes: '#EC4899',
+  insurance: '#14B8A6',
+  contracts: '#EF4444',
 };
 
-const formatDate = (dateStr: string) => {
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} o`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+}
+
+function formatDate(dateStr: string, lang: string) {
   const d = new Date(dateStr);
-  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
-};
+  return d.toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-US', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 export const DocumentsScreen = () => {
   const navigation = useNavigation();
-  const { t } = useTranslation();
+  const { t, currentLanguage } = useTranslation();
+  const lang = currentLanguage || 'fr';
+
   const {
-    documents,
     filteredDocuments,
-    recentFiles,
+    categories,
+    isLoading,
+    refetch,
     searchQuery,
     setSearchQuery,
     activeTab,
     setActiveTab,
+    categoryFilter,
+    setCategoryFilter,
+    publicDocs,
+    myDocs,
   } = useDocuments();
 
-  const tabs = [
+  const mainTabs = [
     { key: 'all' as const, label: t('documents.all') },
-    { key: 'residence' as const, label: t('documents.residence') },
-    { key: 'payments' as const, label: t('documents.payments') },
+    { key: 'residence' as const, label: t('documents.residence'), count: publicDocs.length },
+    { key: 'myDocs' as const, label: t('documents.myDocs'), count: myDocs.length },
   ];
 
-  const renderRecentCard = (doc: ResidenceDocument) => {
-    const typeCfg = getFileTypeBadgeColor(doc.fileType);
-    const catCfg = getCategoryColor(doc.category);
+  const catLabels = CATEGORY_LABELS[lang] || CATEGORY_LABELS.fr;
 
-    return (
-      <View key={doc.id} style={styles.recentCard}>
-        <View style={styles.recentIconContainer}>
-          <Ionicons name={getDocIcon(doc.fileType) as any} size={28} color={colors.primary[500]} />
-        </View>
-        <Text style={styles.recentName} numberOfLines={1}>{doc.name}</Text>
-        <View style={styles.recentBadgeRow}>
-          <View style={[styles.fileTypeBadge, { backgroundColor: typeCfg.bg }]}>
-            <Text style={[styles.fileTypeBadgeText, { color: typeCfg.text }]}>
-              {doc.fileType.toUpperCase()}
-            </Text>
-          </View>
-          <View style={[styles.categoryChip, { backgroundColor: catCfg.bg }]}>
-            <Text style={[styles.categoryChipText, { color: catCfg.text }]}>
-              {doc.category}
-            </Text>
-          </View>
-        </View>
-        <Text style={styles.recentDescription} numberOfLines={1}>{doc.description}</Text>
-        <View style={styles.recentMeta}>
-          <Text style={styles.recentDate}>{formatDate(doc.uploadDate)}</Text>
-          <Text style={styles.recentSize}>{doc.fileSize}</Text>
-        </View>
-      </View>
-    );
+  const handleDownload = (doc: GedDocument) => {
+    const url = documentRepository.getDownloadUrl(doc.id);
+    Linking.openURL(url);
   };
 
-  const renderDocumentItem = (doc: ResidenceDocument) => {
+  const renderDocumentItem = (doc: GedDocument) => {
+    const iconName = TYPE_ICONS[doc.typeLabel] || 'document-outline';
+    const catColor = CATEGORY_COLORS[doc.category] || '#6366F1';
+
     return (
-      <TouchableOpacity key={doc.id} style={styles.docItem} activeOpacity={0.7}>
-        <View style={styles.docIconContainer}>
-          <Ionicons name={getDocIcon(doc.fileType) as any} size={24} color={colors.primary[500]} />
+      <TouchableOpacity
+        key={doc.id}
+        style={styles.docItem}
+        onPress={() => handleDownload(doc)}
+        activeOpacity={0.7}
+      >
+        <View style={[styles.docIconContainer, { backgroundColor: catColor + '15' }]}>
+          <Ionicons name={iconName as any} size={22} color={catColor} />
         </View>
         <View style={styles.docInfo}>
-          <View style={styles.docTitleRow}>
-            <Text style={styles.docName} numberOfLines={1}>{doc.name}</Text>
-            <Text style={styles.docSize}>{doc.fileSize}</Text>
+          <Text style={styles.docName} numberOfLines={1}>
+            {doc.title}
+          </Text>
+          <View style={styles.docMeta}>
+            <View style={[styles.catBadge, { backgroundColor: catColor + '18' }]}>
+              <Text style={[styles.catBadgeText, { color: catColor }]}>
+                {catLabels[doc.category] || doc.category}
+              </Text>
+            </View>
+            <Text style={styles.metaDot}>·</Text>
+            <Text style={styles.metaText}>{doc.typeLabel}</Text>
+            <Text style={styles.metaDot}>·</Text>
+            <Text style={styles.metaText}>{formatFileSize(doc.fileSize)}</Text>
           </View>
-          <Text style={styles.docDate}>{formatDate(doc.uploadDate)}</Text>
+          <Text style={styles.docDate}>{formatDate(doc.createdAt, lang)}</Text>
         </View>
-        <Ionicons name="chevron-forward" size={20} color={colors.neutral[400]} />
+        <Ionicons name="download-outline" size={20} color={colors.neutral[400]} />
       </TouchableOpacity>
     );
   };
@@ -134,7 +165,13 @@ export const DocumentsScreen = () => {
           </View>
         </LinearGradient>
 
-        <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl refreshing={false} onRefresh={refetch} />
+          }
+        >
           {/* Search Bar */}
           <View style={styles.searchContainer}>
             <Ionicons name="search-outline" size={20} color={colors.neutral[400]} />
@@ -145,11 +182,16 @@ export const DocumentsScreen = () => {
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Ionicons name="close-circle" size={18} color={colors.neutral[400]} />
+              </TouchableOpacity>
+            )}
           </View>
 
-          {/* Tab Row */}
+          {/* Main Tabs (All / Résidence / Mes docs) */}
           <View style={styles.tabRow}>
-            {tabs.map((tab) => {
+            {mainTabs.map((tab) => {
               const isActive = activeTab === tab.key;
               return (
                 <TouchableOpacity
@@ -160,37 +202,66 @@ export const DocumentsScreen = () => {
                   <Text style={[styles.tabPillText, isActive && styles.tabPillTextActive]}>
                     {tab.label}
                   </Text>
+                  {tab.count !== undefined && tab.count > 0 && (
+                    <View style={[styles.tabCount, isActive && styles.tabCountActive]}>
+                      <Text style={[styles.tabCountText, isActive && styles.tabCountTextActive]}>
+                        {tab.count}
+                      </Text>
+                    </View>
+                  )}
                 </TouchableOpacity>
               );
             })}
           </View>
 
-          {/* Recent Files Section */}
-          {recentFiles.length > 0 && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>{t('documents.recentFiles')}</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.recentScroll}
+          {/* Category Chips */}
+          {categories.length > 1 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipsRow}
+            >
+              <TouchableOpacity
+                style={[styles.chip, !categoryFilter && styles.chipActive]}
+                onPress={() => setCategoryFilter(null)}
               >
-                {recentFiles.map(renderRecentCard)}
-              </ScrollView>
-            </View>
+                <Text style={[styles.chipText, !categoryFilter && styles.chipTextActive]}>
+                  {t('documents.allCategories')}
+                </Text>
+              </TouchableOpacity>
+              {categories.map((cat) => {
+                const isActive = categoryFilter === cat;
+                const catColor = CATEGORY_COLORS[cat] || '#6366F1';
+                return (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[styles.chip, isActive && { backgroundColor: catColor, borderColor: catColor }]}
+                    onPress={() => setCategoryFilter(isActive ? null : cat)}
+                  >
+                    <Text style={[styles.chipText, isActive && styles.chipTextActive]}>
+                      {catLabels[cat] || cat}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           )}
 
-          {/* Documents Section */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>{t('documents.documents')}</Text>
-            {filteredDocuments.length > 0 ? (
-              filteredDocuments.map(renderDocumentItem)
-            ) : (
-              <View style={styles.emptyState}>
-                <Ionicons name="document-text-outline" size={48} color={colors.neutral[300]} />
-                <Text style={styles.emptyText}>{t('documents.noDocuments')}</Text>
-              </View>
-            )}
-          </View>
+          {/* Document List */}
+          {isLoading ? (
+            <View style={styles.centered}>
+              <ActivityIndicator size="large" color={colors.primary[500]} />
+            </View>
+          ) : filteredDocuments.length > 0 ? (
+            <View style={styles.docList}>
+              {filteredDocuments.map(renderDocumentItem)}
+            </View>
+          ) : (
+            <View style={styles.emptyState}>
+              <Ionicons name="folder-open-outline" size={48} color={colors.neutral[300]} />
+              <Text style={styles.emptyText}>{t('documents.noDocuments')}</Text>
+            </View>
+          )}
 
           <View style={{ height: spacing.xl }} />
         </ScrollView>
@@ -201,21 +272,35 @@ export const DocumentsScreen = () => {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#1B3A5C' },
-  container: { flex: 1, backgroundColor: colors.gray[50] },
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
 
   // Header
   gradientHeader: {
-    paddingTop: 16, paddingBottom: 20, paddingHorizontal: spacing.lg,
-    borderBottomLeftRadius: 24, borderBottomRightRadius: 24,
+    paddingTop: 16,
+    paddingBottom: 20,
+    paddingHorizontal: spacing.lg,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
   },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   backButton: {
-    width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center', justifyContent: 'center',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: typography.fontSize['2xl'], fontWeight: typography.fontWeight.bold, color: '#FFFFFF',
-    flex: 1, textAlign: 'center',
+    fontSize: typography.fontSize['2xl'],
+    fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+    flex: 1,
+    textAlign: 'center',
   },
   placeholder: { width: 40 },
 
@@ -224,118 +309,178 @@ const styles = StyleSheet.create({
 
   // Search
   searchContainer: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: colors.neutral[100], borderRadius: 12,
-    paddingHorizontal: spacing.md, paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
     marginBottom: spacing.md,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
   searchInput: {
-    flex: 1, fontSize: typography.fontSize.sm, color: colors.text.primary,
+    flex: 1,
+    fontSize: typography.fontSize.sm,
+    color: colors.text.primary,
     padding: 0,
   },
 
-  // Tabs
+  // Main Tabs
   tabRow: {
-    flexDirection: 'row', gap: 8, marginBottom: spacing.lg,
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: spacing.md,
   },
   tabPill: {
-    paddingHorizontal: 18, paddingVertical: 8, borderRadius: 20,
-    backgroundColor: colors.neutral[100],
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
   },
   tabPillActive: {
-    backgroundColor: colors.primary[500],
+    backgroundColor: '#1B3A5C',
   },
   tabPillText: {
-    fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.medium,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.medium,
     color: colors.text.secondary,
   },
   tabPillTextActive: {
-    color: '#FFFFFF', fontWeight: typography.fontWeight.bold,
+    color: '#FFFFFF',
+    fontWeight: typography.fontWeight.bold,
+  },
+  tabCount: {
+    backgroundColor: colors.neutral[200],
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    minWidth: 20,
+    alignItems: 'center',
+  },
+  tabCountActive: {
+    backgroundColor: 'rgba(255,255,255,0.25)',
+  },
+  tabCountText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.neutral[600],
+  },
+  tabCountTextActive: {
+    color: '#FFFFFF',
   },
 
-  // Section
-  section: { marginBottom: spacing.lg },
-  sectionTitle: {
-    fontSize: typography.fontSize.lg, fontWeight: typography.fontWeight.bold,
-    color: colors.text.primary, marginBottom: spacing.md,
+  // Category Chips
+  chipsRow: {
+    gap: 8,
+    paddingBottom: spacing.md,
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.neutral[200],
+  },
+  chipActive: {
+    backgroundColor: '#1B3A5C',
+    borderColor: '#1B3A5C',
+  },
+  chipText: {
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[600],
+    fontWeight: '500',
+  },
+  chipTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '600',
   },
 
-  // Recent Files (horizontal scroll)
-  recentScroll: { gap: 12 },
-  recentCard: {
-    backgroundColor: colors.white, borderRadius: 16, padding: spacing.md,
-    width: 180,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 3,
+  // Document List
+  docList: {
+    gap: 8,
   },
-  recentIconContainer: {
-    width: 48, height: 48, borderRadius: 12,
-    backgroundColor: colors.primary[50],
-    alignItems: 'center', justifyContent: 'center',
-    marginBottom: spacing.sm,
-  },
-  recentName: {
-    fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.bold,
-    color: colors.text.primary, marginBottom: 6,
-  },
-  recentBadgeRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6,
-  },
-  fileTypeBadge: {
-    paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6,
-  },
-  fileTypeBadgeText: {
-    fontSize: 10, fontWeight: typography.fontWeight.bold,
-  },
-  categoryChip: {
-    paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6,
-  },
-  categoryChipText: {
-    fontSize: 10, fontWeight: typography.fontWeight.semibold, textTransform: 'capitalize',
-  },
-  recentDescription: {
-    fontSize: typography.fontSize.xs, color: colors.text.secondary,
-    marginBottom: 6, lineHeight: 16,
-  },
-  recentMeta: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-  },
-  recentDate: {
-    fontSize: 10, color: colors.neutral[400],
-  },
-  recentSize: {
-    fontSize: 10, color: colors.neutral[400],
-  },
-
-  // Document List Items
   docItem: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: colors.white, borderRadius: 16, padding: spacing.md,
-    marginBottom: spacing.sm,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: spacing.md,
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
   docIconContainer: {
-    width: 44, height: 44, borderRadius: 12,
-    backgroundColor: colors.primary[50],
-    alignItems: 'center', justifyContent: 'center',
-    marginRight: spacing.md,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  docInfo: { flex: 1, marginRight: spacing.sm },
-  docTitleRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+  docInfo: { flex: 1 },
+  docName: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.text.primary,
     marginBottom: 4,
   },
-  docName: {
-    fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.bold,
-    color: colors.text.primary, flex: 1, marginRight: 8,
+  docMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 2,
   },
-  docSize: {
-    fontSize: typography.fontSize.xs, color: colors.neutral[400],
+  catBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  catBadgeText: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  metaDot: {
+    fontSize: 10,
+    color: colors.neutral[300],
+  },
+  metaText: {
+    fontSize: typography.fontSize.xs,
+    color: colors.neutral[400],
   },
   docDate: {
-    fontSize: typography.fontSize.xs, color: colors.text.secondary,
+    fontSize: 11,
+    color: colors.neutral[400],
   },
 
-  // Empty
-  emptyState: { alignItems: 'center', paddingVertical: spacing['3xl'] },
-  emptyText: { fontSize: typography.fontSize.base, color: colors.neutral[400], marginTop: spacing.md },
+  // States
+  centered: {
+    paddingVertical: 80,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: spacing['3xl'],
+  },
+  emptyText: {
+    fontSize: typography.fontSize.base,
+    color: colors.neutral[400],
+    marginTop: spacing.md,
+  },
 });

@@ -1,15 +1,39 @@
-import * as LocalAuthentication from 'expo-local-authentication';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as SecureStore from 'expo-secure-store';
+import { t } from '../i18n';
 
 const BIOMETRIC_ENABLED_KEY = '@biometric_enabled';
 const BIOMETRIC_TOKEN_KEY = 'biometric_token';
+
+// Web fallback for SecureStore
+const SecureStoreWeb = {
+  async setItemAsync(key: string, value: string): Promise<void> {
+    localStorage.setItem(key, value);
+  },
+  async getItemAsync(key: string): Promise<string | null> {
+    return localStorage.getItem(key);
+  },
+  async deleteItemAsync(key: string): Promise<void> {
+    localStorage.removeItem(key);
+  },
+};
+
+let SecureStore: typeof SecureStoreWeb;
+let LocalAuthentication: any = null;
+
+if (Platform.OS === 'web') {
+  SecureStore = SecureStoreWeb;
+} else {
+  SecureStore = require('expo-secure-store');
+  LocalAuthentication = require('expo-local-authentication');
+}
 
 export class BiometricAuthService {
   /**
    * Vérifie si l'appareil supporte la biométrie
    */
   static async isAvailable(): Promise<boolean> {
+    if (Platform.OS === 'web') return false;
     try {
       const hasHardware = await LocalAuthentication.hasHardwareAsync();
       if (!hasHardware) {
@@ -28,9 +52,12 @@ export class BiometricAuthService {
    * Récupère le type de biométrie supporté
    */
   static async getSupportedTypes(): Promise<{
-    types: LocalAuthentication.AuthenticationType[];
+    types: any[];
     description: string;
   }> {
+    if (Platform.OS === 'web') {
+      return { types: [], description: 'Biométrie' };
+    }
     try {
       const types = await LocalAuthentication.supportedAuthenticationTypesAsync();
 
@@ -57,6 +84,12 @@ export class BiometricAuthService {
     success: boolean;
     error?: string;
   }> {
+    if (Platform.OS === 'web') {
+      return {
+        success: false,
+        error: 'La biométrie n\'est pas disponible sur le web',
+      };
+    }
     try {
       const isAvailable = await this.isAvailable();
       if (!isAvailable) {
@@ -87,7 +120,7 @@ export class BiometricAuthService {
       console.error('Biometric authentication error:', error);
       return {
         success: false,
-        error: error.message || 'Error lors de l\'authentification biométrique',
+        error: error.message || t('auth.biometricError'),
       };
     }
   }

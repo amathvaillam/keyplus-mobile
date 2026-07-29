@@ -1,60 +1,46 @@
-# Test Credentials - KeyPlus Mobile App
+Admins
 
-## Comptes de test disponibles
+┌───────────────┬───────────────────────────────┬──────────────────┐
+│ Rôle │ Email │ Mot de passe │
+├───────────────┼───────────────────────────────┼──────────────────┤
+│ Super Admin │ superadmin@keyplus.com │ SuperAdmin2024! │
+├───────────────┼───────────────────────────────┼──────────────────┤
+│ System Admin │ system@keyplus.com │ SystemAdmin123! │
+├───────────────┼───────────────────────────────┼──────────────────┤
+│ Admin Jardins │ admin@jardins-montparnasse.fr │ AdminJardins123! │
+├───────────────┼───────────────────────────────┼──────────────────┤
+│ Admin Parc │ admin@parc-imperial.fr │ AdminParc123! │
+└───────────────┴───────────────────────────────┴──────────────────┘
 
-### Résident (recommandé pour l'app mobile)
+Superviseurs
 
-- **Email**: `sophie.martin@jardins.fr`
-- **Mot de passe**: `Resident123!`
-- **Rôle**: RESIDENT
-- **Résidence**: Les Jardins de Montparnasse
+┌────────────────────┬────────────────────────────────────┬────────────────┐
+│ Rôle │ Email │ Mot de passe │
+├────────────────────┼────────────────────────────────────┼────────────────┤
+│ Supervisor Jardins │ supervisor@jardins-montparnasse.fr │ Supervisor123! │
+├────────────────────┼────────────────────────────────────┼────────────────┤
+│ Supervisor Parc │ supervisor@parc-imperial.fr │ Supervisor123! │
+└────────────────────┴────────────────────────────────────┴────────────────┘
 
-### Autres comptes résidents
+Sécurité
 
-- `pierre.durand@jardins.fr` / `Resident123!`
-- `isabelle.leroy@jardins.fr` / `Resident123!`
-- `antoine.rousseau@parc.fr` / `Resident123!`
-- `caroline.petit@parc.fr` / `Resident123!`
-- `nicolas.bernard@parc.fr` / `Resident123!`
+┌────────────────────┬───────────────────────────────────┬──────────────┐
+│ Rôle │ Email │ Mot de passe │
+├────────────────────┼───────────────────────────────────┼──────────────┤
+│ Security Jardins │ security@jardins-montparnasse.fr │ Security123! │
+├────────────────────┼───────────────────────────────────┼──────────────┤
+│ Security Jardins 2 │ security2@jardins-montparnasse.fr │ Security123! │
+├────────────────────┼───────────────────────────────────┼──────────────┤
+│ Security Parc │ security@parc-imperial.fr │ Security123! │
+└────────────────────┴───────────────────────────────────┴──────────────┘
 
-### Agent de sécurité
+Résidents
 
-- **Email**: `security@jardins-montparnasse.fr`
-- **Mot de passe**: `Security123!`
-- **Rôle**: SECURITY
+Rôle: Tous les résidents
+Email: sophie.martin@jardins.fr, pierre.durand@jardins.fr,
+isabelle.leroy@jardins.fr, antoine.rousseau@parc.fr, caroline.petit@parc.fr,
+nicolas.bernard@parc.fr
+Mot de passe: Resident123!
 
-### Administrateur de résidence
-
-- **Email**: `admin@jardins-montparnasse.fr`
-- **Mot de passe**: `AdminJardins123!`
-- **Rôle**: RESIDENCE_ADMIN
-
-### Super administrateur
-
-- **Email**: `superadmin@keyplus.com`
-- **Mot de passe**: `SuperAdmin2024!`
-- **Rôle**: SUPER_ADMIN
-
-## Configuration API
-
-L'application mobile se connecte à l'API locale via:
-
-- **URL API**: `http://localhost:3001/api/v1`
-- **Port forwarding USB**: Configuré pour rediriger le port 3001 du PC vers l'appareil Android
-
-## Notes importantes
-
-1. **Mode développement**: L'app est configurée en mode développement avec les updates Expo désactivées
-2. **Connexion USB**: Assurez-vous que le port forwarding est actif avec `adb reverse tcp:3001 tcp:3001`
-3. **API Backend**: L'API doit être démarrée sur le port 3001
-4. **Base de données**: Les comptes sont créés lors du seeding initial (`npx prisma db seed`)
-
-## Prochaines étapes après installation
-
-1. Ouvrir l'app sur Android
-2. Utiliser un compte résident pour tester la connexion
-3. Vérifier l'accès aux fonctionnalités:
-   - Dashboard utilisateur
-   - Gestion des véhicules
-   - Réservations de places
-   - Profil utilisateur
+Pour tester la maintenance admin + annonces sur le web, utilise un compte admin
+comme admin@jardins-montparnasse.fr / AdminJardins123!.

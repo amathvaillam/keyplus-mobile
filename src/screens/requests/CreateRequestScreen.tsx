@@ -7,6 +7,7 @@ import {
   SafeAreaView,
   ScrollView,
   TouchableOpacity,
+  ActivityIndicator,
 } from 'react-native';
 import { showAlert } from '@/utils/alert';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -14,53 +15,60 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { colors, typography, spacing } from '@/theme';
 import { useRequests, useTranslation } from '@/hooks';
-import { RequestCategory, RequestPriority } from '@/types/request.types';
+import { RequestType, RequestPriority } from '@/types/request.types';
 
-const CATEGORY_OPTIONS: { key: RequestCategory; icon: string }[] = [
-  { key: 'maintenance', icon: 'build-outline' },
-  { key: 'security', icon: 'shield-outline' },
-  { key: 'cleanliness', icon: 'sparkles-outline' },
-  { key: 'other', icon: 'ellipsis-horizontal-outline' },
+const TYPE_OPTIONS: { key: RequestType; icon: string }[] = [
+  { key: 'LIGHTING', icon: 'bulb-outline' },
+  { key: 'PLUMBING', icon: 'water-outline' },
+  { key: 'ELEVATOR', icon: 'arrow-up-outline' },
+  { key: 'VENTILATION', icon: 'leaf-outline' },
+  { key: 'BARRIER', icon: 'shield-outline' },
+  { key: 'OTHER', icon: 'ellipsis-horizontal-outline' },
 ];
 
-const PRIORITY_OPTIONS: RequestPriority[] = ['low', 'medium', 'high'];
+const PRIORITY_OPTIONS: RequestPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
 
 const PRIORITY_COLORS: Record<RequestPriority, string> = {
-  low: '#22C55E',
-  medium: '#F59E0B',
-  high: '#EF4444',
+  LOW: '#22C55E',
+  MEDIUM: '#F59E0B',
+  HIGH: '#EF4444',
+  URGENT: '#DC2626',
 };
 
 export const CreateRequestScreen = () => {
   const navigation = useNavigation();
   const { t } = useTranslation();
-  const { createRequest } = useRequests();
+  const { createRequest, isCreating } = useRequests();
 
-  const [category, setCategory] = useState<RequestCategory | null>(null);
+  const [type, setType] = useState<RequestType | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [priority, setPriority] = useState<RequestPriority>('medium');
-  const [hasPhoto, setHasPhoto] = useState(false);
+  const [priority, setPriority] = useState<RequestPriority>('MEDIUM');
+  const [zone, setZone] = useState('');
 
-  const handleSubmit = () => {
-    if (!category || !title.trim() || !description.trim()) {
+  const handleSubmit = async () => {
+    if (!type || !title.trim() || !description.trim()) {
       showAlert(t('common.error'), t('requests.fillRequired'));
       return;
     }
 
-    const req = createRequest({
-      category,
-      title: title.trim(),
-      description: description.trim(),
-      priority,
-      image: hasPhoto ? 'https://picsum.photos/id/139/600/400' : undefined,
-    });
+    try {
+      await createRequest({
+        type,
+        title: title.trim(),
+        description: description.trim(),
+        priority,
+        zone: zone.trim() || undefined,
+      });
 
-    showAlert(
-      t('requests.requestCreated'),
-      t('requests.requestCreatedMsg', { ticket: req.ticketNumber }),
-      [{ text: t('common.ok'), onPress: () => navigation.goBack() }]
-    );
+      showAlert(
+        t('requests.requestCreated'),
+        t('requests.requestCreatedMsg', { ticket: '' }),
+        [{ text: t('common.ok'), onPress: () => navigation.goBack() }]
+      );
+    } catch (err: any) {
+      showAlert(t('common.error'), err?.message || t('common.unknownError'));
+    }
   };
 
   return (
@@ -83,17 +91,17 @@ export const CreateRequestScreen = () => {
         </LinearGradient>
 
         <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
-          {/* Category Selection */}
+          {/* Type Selection */}
           <View style={styles.card}>
-            <Text style={styles.label}>{t('requests.category')} *</Text>
+            <Text style={styles.label}>{t('requests.type')} *</Text>
             <View style={styles.categoryGrid}>
-              {CATEGORY_OPTIONS.map((opt) => {
-                const isActive = category === opt.key;
+              {TYPE_OPTIONS.map((opt) => {
+                const isActive = type === opt.key;
                 return (
                   <TouchableOpacity
                     key={opt.key}
                     style={[styles.categoryCard, isActive && styles.categoryCardActive]}
-                    onPress={() => setCategory(opt.key)}
+                    onPress={() => setType(opt.key)}
                   >
                     <View style={[styles.categoryIcon, isActive && styles.categoryIconActive]}>
                       <Ionicons
@@ -103,7 +111,7 @@ export const CreateRequestScreen = () => {
                       />
                     </View>
                     <Text style={[styles.categoryText, isActive && styles.categoryTextActive]}>
-                      {t(`requests.${opt.key}`)}
+                      {t(`requests.type_${opt.key}`)}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -138,6 +146,18 @@ export const CreateRequestScreen = () => {
             />
           </View>
 
+          {/* Zone (optional) */}
+          <View style={styles.card}>
+            <Text style={styles.label}>{t('requests.zone')}</Text>
+            <TextInput
+              style={styles.input}
+              value={zone}
+              onChangeText={setZone}
+              placeholder={t('requests.zonePlaceholder')}
+              placeholderTextColor={colors.neutral[400]}
+            />
+          </View>
+
           {/* Priority */}
           <View style={styles.card}>
             <Text style={styles.label}>{t('requests.priority')}</Text>
@@ -156,7 +176,7 @@ export const CreateRequestScreen = () => {
                   >
                     <View style={[styles.priorityDot, { backgroundColor: isActive ? '#FFFFFF' : color }]} />
                     <Text style={[styles.priorityText, isActive && { color: '#FFFFFF' }]}>
-                      {t(`requests.${p}`)}
+                      {t(`requests.priority_${p}`)}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -164,31 +184,21 @@ export const CreateRequestScreen = () => {
             </View>
           </View>
 
-          {/* Photo */}
-          <View style={styles.card}>
-            <TouchableOpacity
-              style={styles.photoBtn}
-              onPress={() => setHasPhoto(!hasPhoto)}
-            >
-              <Ionicons
-                name={hasPhoto ? 'checkmark-circle' : 'camera-outline'}
-                size={24}
-                color={hasPhoto ? '#22C55E' : colors.primary[500]}
-              />
-              <Text style={[styles.photoBtnText, hasPhoto && { color: '#22C55E' }]}>
-                {hasPhoto ? t('requests.photoAdded') : t('requests.addPhoto')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
           {/* Submit */}
           <TouchableOpacity
-            style={[styles.submitBtn, (!category || !title.trim()) && styles.submitBtnDisabled]}
+            style={[styles.submitBtn, (!type || !title.trim() || isCreating) && styles.submitBtnDisabled]}
             onPress={handleSubmit}
             activeOpacity={0.8}
+            disabled={!type || !title.trim() || isCreating}
           >
-            <Ionicons name="paper-plane-outline" size={20} color="#FFFFFF" />
-            <Text style={styles.submitBtnText}>{t('requests.submitRequest')}</Text>
+            {isCreating ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Ionicons name="paper-plane-outline" size={20} color="#FFFFFF" />
+                <Text style={styles.submitBtnText}>{t('requests.submitRequest')}</Text>
+              </>
+            )}
           </TouchableOpacity>
 
           <View style={{ height: spacing.xl }} />
@@ -250,21 +260,13 @@ const styles = StyleSheet.create({
   textArea: { minHeight: 120 },
 
   // Priority
-  priorityRow: { flexDirection: 'row', gap: 10 },
+  priorityRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   priorityPill: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 12, borderRadius: 12, borderWidth: 2, borderColor: colors.neutral[200],
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 12, paddingHorizontal: 14, borderRadius: 12, borderWidth: 2, borderColor: colors.neutral[200],
   },
   priorityDot: { width: 8, height: 8, borderRadius: 4 },
-  priorityText: { fontSize: typography.fontSize.sm, fontWeight: typography.fontWeight.bold, color: colors.text.primary },
-
-  // Photo
-  photoBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
-    paddingVertical: 16, borderWidth: 2, borderColor: colors.primary[200],
-    borderStyle: 'dashed', borderRadius: 14,
-  },
-  photoBtnText: { fontSize: typography.fontSize.base, fontWeight: typography.fontWeight.semibold, color: colors.primary[500] },
+  priorityText: { fontSize: typography.fontSize.xs, fontWeight: typography.fontWeight.bold, color: colors.text.primary },
 
   // Submit
   submitBtn: {

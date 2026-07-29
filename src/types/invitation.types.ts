@@ -2,6 +2,12 @@
  * Invitation Types
  */
 
+export enum VisitorType {
+  GUEST = 'GUEST',
+  FAMILY = 'FAMILY',
+  SERVICE = 'SERVICE',
+}
+
 export interface Invitation {
   id: string;
   visitorName: string;
@@ -9,6 +15,7 @@ export interface Invitation {
   visitorPhone?: string;
   phone?: string; // Alias pour visitorPhone (pour compatibilité avec l'API)
   email?: string; // Alias pour visitorEmail (pour compatibilité avec l'API)
+  visitorType?: VisitorType;
   vehiclePlateNumber?: string;
   vehicleModel?: string;
   vehicleColor?: string;
@@ -16,6 +23,7 @@ export interface Invitation {
   visitTimeStart: string;
   visitTimeEnd: string;
   parkingSpotId?: string;
+  parkingRequired?: boolean;
   accessCode: string;
   qrCode?: string;
   status: InvitationStatus;
@@ -25,6 +33,8 @@ export interface Invitation {
   createdAt: string;
   updatedAt: string;
   expectedDuration?: number; // Durée autorisée en heures
+  actualArrival?: string;
+  actualDeparture?: string;
   parkingSpot?: {
     id: string;
     spotNumber: string;
@@ -46,6 +56,7 @@ export interface CreateInvitationRequest {
   visitorName: string;
   visitorEmail?: string;
   visitorPhone: string;
+  visitorType?: VisitorType;
   vehiclePlateNumber: string;
   vehicleModel?: string;
   vehicleColor?: string;
@@ -53,6 +64,7 @@ export interface CreateInvitationRequest {
   visitTimeStart: string;
   visitTimeEnd: string;
   parkingSpotId?: string;
+  parkingRequired?: boolean;
   notes?: string;
 }
 
